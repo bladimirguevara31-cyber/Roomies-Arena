@@ -32,6 +32,7 @@ jobs:
           PROJECT_DIR=$(dirname "$GRADLEW_PATH")
           echo "Proyecto encontrado en: $PROJECT_DIR"
           cd "$PROJECT_DIR"
+          touch .env.example
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
           echo "APK_OUTPUT_DIR=$PROJECT_DIR/app/build/outputs/apk/debug" >> "$GITHUB_ENV"
