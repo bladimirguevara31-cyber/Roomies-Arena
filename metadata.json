@@ -1,0 +1,6 @@
+{
+  "name": "Roomies Arena",
+  "description": "ROOMIES CHECK BALL TOUR 1vs1 — Simulador táctico en vivo de duelos 1vs1 callejeros con escáner de combatientes, barras de vida HP, torneo 4v4 y ranking nacional offline.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Roomies Arena</string>
+    <string name="brand_header">ROOMIES CHECK BALL TOUR 1vs1</string>
+    <string name="brand_sub">BATTLE ARENA</string>
+    <string name="nav_scanner">Escáner</string>
+    <string name="nav_arena">Arena 1v1</string>
+    <string name="nav_tournament">Torneo 4v4</string>
+    <string name="nav_ranking">Ranking</string>
+    <string name="export_backup">Exportar Respaldo (JSON)</string>
+    <string name="import_backup">Importar Respaldo</string>
+</resources>
