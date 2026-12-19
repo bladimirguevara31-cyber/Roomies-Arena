@@ -1,7 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,42 +19,39 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MilitaryTech
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.data.DomainUtils
 import com.example.data.FighterEntity
 import com.example.data.GymEntity
+import com.example.ui.theme.AlertRedBright
 import com.example.ui.theme.ArenaBorder
 import com.example.ui.theme.ArenaSurface
 import com.example.ui.theme.ArenaSurfaceElevated
-import com.example.ui.theme.ArenaSurfaceHighest
 import com.example.ui.theme.CobaltBlue
 import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.HpWarningAmber
 import com.example.ui.theme.MontserratFont
 import com.example.ui.theme.PureBlack
-import com.example.ui.theme.PureRed
 import com.example.ui.theme.PureWhite
+import com.example.ui.theme.RoyalBlueBright
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -67,7 +62,7 @@ fun OfficialFighterCard(
     fighter: FighterEntity,
     gyms: List<GymEntity>,
     modifier: Modifier = Modifier,
-    titleBadge: String = "TARJETA OFICIAL DE COMBATIENTE",
+    titleBadge: String = "MyTEAM // ROOMIES CARD",
     rankNumber: Int? = null
 ) {
     val accent = teamAccentColor(fighter.team)
@@ -75,168 +70,194 @@ fun OfficialFighterCard(
     val earnedIds = DomainUtils.parseBadgeIds(fighter.earnedBadgeIds)
     val xpProgress = DomainUtils.xpIntoCurrentLevel(fighter.xp).toFloat() / DomainUtils.XP_PER_LEVEL.toFloat()
     val winPct = DomainUtils.winRatePercent(fighter.wins, fighter.losses)
-    val watermarkWord = fighter.team.replace("TEAM ", "").trim().ifBlank { "ARENA" }
+    val ovr = DomainUtils.calculateOvr(fighter.level, fighter.wins, fighter.losses)
+    val stars = fighter.level.coerceIn(1, 5)
+    val archCode = fighter.archetype.take(2).uppercase()
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .border(1.dp, ArenaBorder, RoundedCornerShape(16.dp)),
-        shape = RoundedCornerShape(16.dp),
-        color = ArenaSurface
+            .border(2.dp, accent, RoundedCornerShape(6.dp)),
+        shape = RoundedCornerShape(6.dp),
+        color = PureBlack
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
-            // Subtle NBA-editorial court arc + giant watermark behind hero area
-            Canvas(
+            MyTeamStarburstBackdrop(
+                accent = accent,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp)
-            ) {
-                drawCircle(
-                    color = PureWhite.copy(alpha = 0.05f),
-                    radius = size.height * 0.62f,
-                    center = center.copy(x = size.width * 0.68f, y = size.height * 0.45f),
-                    style = Stroke(width = 1.5.dp.toPx())
-                )
-            }
-
-            Text(
-                text = watermarkWord,
-                fontFamily = MontserratFont,
-                fontWeight = FontWeight.Black,
-                fontSize = 54.sp,
-                letterSpacing = 2.sp,
-                color = PureWhite.copy(alpha = 0.05f),
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 24.dp, end = 10.dp)
+                    .height(250.dp)
             )
 
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .padding(14.dp)
             ) {
-                // Top broadcast strip
+                // Top MyTEAM skewed header banner + Team badge
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_roomies_mark),
-                            contentDescription = "Roomies",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .size(18.dp)
-                                .alpha(0.9f)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = titleBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ElectricCyan
-                        )
-                    }
                     Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = accent
+                        shape = SkewParallelogramShape,
+                        color = ArenaSurfaceElevated,
+                        modifier = Modifier.border(1.dp, PureWhite.copy(alpha = 0.8f), SkewParallelogramShape)
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                        ) {
+                            RoomiesLogoBadgeBox(size = 20.dp)
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = titleBadge,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = PureWhite,
+                                fontSize = 10.sp
+                            )
+                        }
+                    }
+                    Surface(shape = SkewParallelogramShape, color = accent) {
                         Text(
                             text = fighter.team,
                             style = MaterialTheme.typography.labelSmall,
                             color = PureWhite,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
-                // Hero Profile Row: Left Editorial Info + Big Red Number + Square Portrait
+                // MyTEAM Card Centerpiece: Portrait + Overlapping Skewed XP/Rank Pill + Right Shield & Medal Slots
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
+                    Box(modifier = Modifier.width(136.dp)) {
+                        FighterAvatar(
+                            fighter = fighter,
+                            size = 128.dp,
+                            cornerRadius = 6.dp,
+                            borderWidth = 2.dp
+                        )
+                        SkewedStatPill(
+                            valueText = if (rankNumber != null) "#$rankNumber • ${fighter.xp}" else "${fighter.xp} XP",
+                            accent = accent,
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(top = 106.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
                     Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.Bottom) {
-                            Text(
-                                text = if (rankNumber != null) "#$rankNumber" else "L${fighter.level}",
-                                fontFamily = MontserratFont,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 36.sp,
-                                lineHeight = 36.sp,
-                                color = PureRed
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "LVL ${fighter.level}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
-                                modifier = Modifier.padding(bottom = 5.dp)
-                            )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = fighter.archetype.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = ElectricCyan
+                                )
+                                Text(
+                                    text = fighter.name.uppercase(),
+                                    fontFamily = MontserratFont,
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = 22.sp,
+                                    lineHeight = 24.sp,
+                                    color = PureWhite,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                OvrShieldBadge(ovr = ovr, accent = accent, subLabel = archCode)
+                                gyms.take(4).forEach { gym ->
+                                    val unlocked = earnedIds.contains(gym.id)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 18.dp, height = 10.dp)
+                                            .background(if (unlocked) Color(gym.accentColorHex) else ArenaSurfaceElevated)
+                                            .border(0.8.dp, if (unlocked) PureWhite else ArenaBorder)
+                                    )
+                                }
+                            }
                         }
 
-                        Spacer(modifier = Modifier.height(4.dp))
-
-                        Text(
-                            text = fighter.name.uppercase(),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Black,
-                            color = TextPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        // Hairline NBA spec rows
-                        HeroSpecRow(label = "ESTILO", value = fighter.archetype.uppercase())
-                        HorizontalDivider(color = ArenaBorder.copy(alpha = 0.6f), thickness = 0.7.dp)
+                        Spacer(modifier = Modifier.height(6.dp))
                         HeroSpecRow(label = "RANGO", value = rank)
                         if (fighter.currentStreak > 0) {
                             HorizontalDivider(color = ArenaBorder.copy(alpha = 0.6f), thickness = 0.7.dp)
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 4.dp),
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("RACHA", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Whatshot,
-                                        contentDescription = null,
-                                        tint = PureRed,
-                                        modifier = Modifier.size(13.dp)
-                                    )
+                                    Icon(Icons.Filled.Whatshot, contentDescription = null, tint = AlertRedBright, modifier = Modifier.size(13.dp))
                                     Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = "${fighter.currentStreak}W",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = PureWhite
-                                    )
+                                    Text("${fighter.currentStreak}W", style = MaterialTheme.typography.labelSmall, color = PureWhite)
                                 }
                             }
                         }
                     }
+                }
 
-                    Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = accent.copy(alpha = 0.75f), thickness = 1.2.dp)
+                Spacer(modifier = Modifier.height(8.dp))
 
-                    FighterAvatar(
-                        fighter = fighter,
-                        size = 110.dp,
-                        cornerRadius = 12.dp,
-                        borderWidth = 2.dp
+                // LVL + 5 Stars Row (exact Photo 1 MyTEAM footer)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "LVL ${fighter.level}",
+                        fontFamily = MontserratFont,
+                        fontWeight = FontWeight.Black,
+                        fontSize = 15.sp,
+                        color = PureWhite
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        for (s in 1..5) {
+                            Icon(
+                                imageVector = if (s <= stars) Icons.Filled.Star else Icons.Filled.StarBorder,
+                                contentDescription = null,
+                                tint = if (s <= stars) HpWarningAmber else TextMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    Text(
+                        text = "${DomainUtils.xpIntoCurrentLevel(fighter.xp)} / ${DomainUtils.XP_PER_LEVEL} XP",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ElectricCyan
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("XP", style = MaterialTheme.typography.labelSmall, color = PureWhite)
+                    SegmentedXpBar(progress = xpProgress, segments = 10, fillColor = HpWarningAmber)
+                }
 
-                // 3 Floating Cobalt/Obsidian KPI Tiles (inspired by the 3 bottom stat cards)
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // 3 KPI Tiles
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -254,41 +275,12 @@ fun OfficialFighterCard(
                         modifier = Modifier.weight(1f)
                     )
                     EditorialStatTile(
-                        label = "XP TOTAL",
-                        value = "${fighter.xp}",
+                        label = "PUNTOS",
+                        value = "${fighter.totalPointsScored}",
                         isCenterDark = false,
                         modifier = Modifier.weight(1f)
                     )
                 }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // XP Bar
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = "PROGRESO DE NIVEL",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
-                    )
-                    Text(
-                        text = "${DomainUtils.xpIntoCurrentLevel(fighter.xp)} / ${DomainUtils.XP_PER_LEVEL} XP",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ElectricCyan
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                LinearProgressIndicator(
-                    progress = { xpProgress.coerceIn(0f, 1f) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    color = CobaltBlue,
-                    trackColor = ArenaSurfaceHighest
-                )
 
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
@@ -316,15 +308,11 @@ private fun HeroSpecRow(label: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = TextMuted
-        )
+        Text(label, style = MaterialTheme.typography.labelSmall, color = TextMuted)
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
@@ -344,42 +332,38 @@ fun EditorialStatTile(
     modifier: Modifier = Modifier
 ) {
     val bgBrush = if (isCenterDark) {
-        Brush.verticalGradient(
-            listOf(Color(0xFF060912), Color(0xFF0D1422))
-        )
+        Brush.verticalGradient(listOf(Color(0xFF060912), Color(0xFF0D1422)))
     } else {
-        Brush.verticalGradient(
-            listOf(CobaltBlue, Color(0xFF083282))
-        )
+        Brush.verticalGradient(listOf(CobaltBlue, Color(0xFF083282)))
     }
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(CutTileShape)
             .background(bgBrush)
             .border(
                 1.dp,
-                if (isCenterDark) ArenaBorder else ElectricCyan.copy(alpha = 0.45f),
-                RoundedCornerShape(10.dp)
+                if (isCenterDark) ArenaBorder else RoyalBlueBright.copy(alpha = 0.65f),
+                CutTileShape
             )
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = PureWhite.copy(alpha = 0.75f),
+                color = PureWhite.copy(alpha = 0.78f),
                 fontSize = 9.sp,
                 maxLines = 1,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = value,
                 fontFamily = MontserratFont,
                 fontWeight = FontWeight.Black,
-                fontSize = 20.sp,
+                fontSize = 19.sp,
                 color = PureWhite,
                 maxLines = 1
             )
@@ -398,10 +382,10 @@ fun GymBadgeChip(
         modifier = modifier.border(
             1.dp,
             if (unlocked) badgeColor else ArenaBorder,
-            RoundedCornerShape(8.dp)
+            CutBadgeShape
         ),
-        shape = RoundedCornerShape(8.dp),
-        color = if (unlocked) badgeColor.copy(alpha = 0.14f) else ArenaSurfaceElevated
+        shape = CutBadgeShape,
+        color = if (unlocked) badgeColor.copy(alpha = 0.16f) else ArenaSurfaceElevated
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -415,11 +399,7 @@ fun GymBadgeChip(
             )
             Spacer(modifier = Modifier.width(5.dp))
             Column {
-                Text(
-                    text = gym.badgeCode,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (unlocked) badgeColor else TextMuted
-                )
+                Text(gym.badgeCode, style = MaterialTheme.typography.labelSmall, color = if (unlocked) badgeColor else TextMuted)
                 Text(
                     text = gym.badgeName,
                     style = MaterialTheme.typography.bodyMedium,

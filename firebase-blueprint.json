@@ -1,0 +1,192 @@
+{
+  "entities": {
+    "Fighter": {
+      "title": "Fighter",
+      "description": "Registered Roomies Arena fighter profile and historical stats.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Fighter name or nickname (1-80 chars)." },
+        "team": { "type": "string", "description": "Team name (1-60 chars)." },
+        "archetype": { "type": "string", "description": "Playstyle archetype (1-40 chars)." },
+        "photoPath": { "type": "string", "description": "Optional local photo reference path (<= 500 chars)." },
+        "drawableResName": { "type": "string", "description": "Optional bundled sample drawable name (<= 120 chars)." },
+        "filterMode": { "type": "string", "description": "Editorial filter mode identifier (<= 40 chars)." },
+        "xp": { "type": "integer", "description": "Total experience points (>= 0)." },
+        "level": { "type": "integer", "description": "Current fighter level (1-999)." },
+        "wins": { "type": "integer", "description": "Total wins (>= 0)." },
+        "losses": { "type": "integer", "description": "Total losses (>= 0)." },
+        "currentStreak": { "type": "integer", "description": "Current win streak (>= 0)." },
+        "bestStreak": { "type": "integer", "description": "Best recorded win streak (>= 0)." },
+        "totalPointsScored": { "type": "integer", "description": "Total career points (>= 0)." },
+        "pointsOf1": { "type": "integer", "description": "Total 1-point baskets made (>= 0)." },
+        "pointsOf2": { "type": "integer", "description": "Total 2-point baskets made (>= 0)." },
+        "totalFouls": { "type": "integer", "description": "Total fouls committed (>= 0)." },
+        "pointsDifferential": { "type": "integer", "description": "Cumulative +/- differential." },
+        "triplesMade": { "type": "integer", "description": "Total 3-point contest shots made (>= 0)." },
+        "knockoutWins": { "type": "integer", "description": "Total Knockout mode wins (>= 0)." },
+        "earnedBadgeIds": { "type": "string", "description": "Comma-separated gym badge IDs (<= 1000 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "name",
+        "team",
+        "archetype",
+        "filterMode",
+        "xp",
+        "level",
+        "wins",
+        "losses",
+        "currentStreak",
+        "bestStreak",
+        "totalPointsScored",
+        "pointsOf1",
+        "pointsOf2",
+        "totalFouls",
+        "pointsDifferential",
+        "triplesMade",
+        "knockoutWins",
+        "earnedBadgeIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Gym": {
+      "title": "Gym",
+      "description": "Streetball court/gym and its associated championship badge.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "Gym display name (1-120 chars)." },
+        "badgeName": { "type": "string", "description": "Gym badge name (1-80 chars)." },
+        "badgeCode": { "type": "string", "description": "Short uppercase badge code (1-10 chars)." },
+        "accentColorHex": { "type": "integer", "description": "ARGB hex color value as integer." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["name", "badgeName", "badgeCode", "accentColorHex", "createdAt", "updatedAt"]
+    },
+    "Battle": {
+      "title": "Battle",
+      "description": "Completed battle/match record across 1v1, 2v2, 3v3, Triples, Knockout, or 4v4 modes.",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "description": "Gym document ID (1-128 chars)." },
+        "gymName": { "type": "string", "description": "Gym name snapshot (1-120 chars)." },
+        "gameMode": { "type": "string", "description": "Game mode identifier (1-40 chars)." },
+        "player1Id": { "type": "string", "description": "Primary side 1 fighter ID (<= 128 chars)." },
+        "player1Name": { "type": "string", "description": "Side 1 name snapshot (1-100 chars)." },
+        "player1Team": { "type": "string", "description": "Side 1 team snapshot (1-60 chars)." },
+        "player2Id": { "type": "string", "description": "Primary side 2 fighter ID (<= 128 chars)." },
+        "player2Name": { "type": "string", "description": "Side 2 name snapshot (1-100 chars)." },
+        "player2Team": { "type": "string", "description": "Side 2 team snapshot (1-60 chars)." },
+        "winnerId": { "type": "string", "description": "Winning fighter ID (<= 128 chars)." },
+        "winnerName": { "type": "string", "description": "Winning side name (1-100 chars)." },
+        "winnerTeam": { "type": "string", "description": "Winning team name (1-60 chars)." },
+        "hpLimit": { "type": "integer", "description": "Target HP/score limit (0-200)." },
+        "winnerRemainingHp": { "type": "integer", "description": "Winner remaining HP or margin (0-200)." },
+        "player1Fouls": { "type": "integer", "description": "Side 1 foul count (>= 0)." },
+        "player2Fouls": { "type": "integer", "description": "Side 2 foul count (>= 0)." },
+        "tournamentMatchId": { "type": "string", "description": "Optional tournament match ID (<= 128 chars)." },
+        "badgeAwardedId": { "type": "string", "description": "Optional gym badge ID awarded (<= 128 chars)." },
+        "battleLogSummary": { "type": "string", "description": "Play-by-play summary text (<= 2000 chars)." },
+        "playerStats": { "type": "array", "description": "Bounded list (<= 16) of per-player box score maps." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "gymId",
+        "gymName",
+        "gameMode",
+        "player1Id",
+        "player1Name",
+        "player1Team",
+        "player2Id",
+        "player2Name",
+        "player2Team",
+        "winnerId",
+        "winnerName",
+        "winnerTeam",
+        "hpLimit",
+        "winnerRemainingHp",
+        "player1Fouls",
+        "player2Fouls",
+        "battleLogSummary",
+        "playerStats",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TournamentConfig": {
+      "title": "TournamentConfig",
+      "description": "4v4 tournament format, rosters, and standings.",
+      "type": "object",
+      "properties": {
+        "format": { "type": "string", "description": "Tournament format key (1-40 chars)." },
+        "roomiesRosterIds": { "type": "array", "description": "Roomies roster fighter IDs (<= 16)." },
+        "calleRosterIds": { "type": "array", "description": "Calle roster fighter IDs (<= 16)." },
+        "roomiesWins": { "type": "integer", "description": "Roomies win count (>= 0)." },
+        "calleWins": { "type": "integer", "description": "Calle win count (>= 0)." },
+        "championTeam": { "type": "string", "description": "Optional champion team (<= 60 chars)." },
+        "championPlayerId": { "type": "string", "description": "Optional champion fighter ID (<= 128 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "format",
+        "roomiesRosterIds",
+        "calleRosterIds",
+        "roomiesWins",
+        "calleWins",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TournamentMatch": {
+      "title": "TournamentMatch",
+      "description": "Individual bracket or King-of-the-Court matchup.",
+      "type": "object",
+      "properties": {
+        "format": { "type": "string", "description": "Tournament format key (1-40 chars)." },
+        "roundName": { "type": "string", "description": "Display name of the round (1-80 chars)." },
+        "roundOrder": { "type": "integer", "description": "Sort order index (>= 0)." },
+        "player1Id": { "type": "string", "description": "Optional player 1 fighter ID (<= 128 chars)." },
+        "player2Id": { "type": "string", "description": "Optional player 2 fighter ID (<= 128 chars)." },
+        "winnerId": { "type": "string", "description": "Optional winner fighter ID (<= 128 chars)." },
+        "scoreSummary": { "type": "string", "description": "Optional final score text (<= 60 chars)." },
+        "completed": { "type": "boolean", "description": "Whether the matchup is finished." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "format",
+        "roundName",
+        "roundOrder",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/fighters/{fighterId}": {
+      "schema": { "$ref": "#/entities/Fighter" },
+      "description": "User-owned Roomies Arena fighter profiles and career stats."
+    },
+    "/users/{userId}/gyms/{gymId}": {
+      "schema": { "$ref": "#/entities/Gym" },
+      "description": "User-owned streetball gyms and badge definitions."
+    },
+    "/users/{userId}/battles/{battleId}": {
+      "schema": { "$ref": "#/entities/Battle" },
+      "description": "User-owned battle and multi-mode match history."
+    },
+    "/users/{userId}/tournament/{configId}": {
+      "schema": { "$ref": "#/entities/TournamentConfig" },
+      "description": "User-owned 4v4 tournament configuration document."
+    },
+    "/users/{userId}/tournamentMatches/{matchId}": {
+      "schema": { "$ref": "#/entities/TournamentMatch" },
+      "description": "User-owned 4v4 tournament matchups."
+    }
+  }
+}

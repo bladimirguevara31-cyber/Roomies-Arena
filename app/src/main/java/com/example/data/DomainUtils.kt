@@ -4,6 +4,22 @@ object DomainUtils {
     const val TEAM_ROOMIES = "TEAM ROOMIES"
     const val TEAM_CALLE = "TEAM CALLE"
 
+    const val MODE_1V1 = "1vs1"
+    const val MODE_2V2 = "2vs2"
+    const val MODE_3V3 = "3vs3"
+    const val MODE_TRIPLES = "Triples"
+    const val MODE_TOURNAMENT_4V4 = "4vs4"
+    const val MODE_KNOCKOUT = "Knockout"
+
+    val ALL_MODES = listOf(
+        MODE_1V1,
+        MODE_2V2,
+        MODE_3V3,
+        MODE_TRIPLES,
+        MODE_TOURNAMENT_4V4,
+        MODE_KNOCKOUT
+    )
+
     val ARCHETYPES = listOf(
         "Francotirador",
         "Slasher",
@@ -58,5 +74,10 @@ object DomainUtils {
         val total = wins + losses
         if (total == 0) return 0
         return ((wins * 100f) / total).toInt()
+    }
+
+    fun calculateOvr(level: Int, wins: Int, losses: Int): Int {
+        val winPct = winRatePercent(wins, losses)
+        return (68 + (level * 2) + (winPct / 12)).coerceIn(68, 99)
     }
 }

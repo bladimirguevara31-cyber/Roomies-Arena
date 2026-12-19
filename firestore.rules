@@ -1,0 +1,280 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(value) {
+      return value is timestamp && value <= request.time;
+    }
+
+    function isValidString(value, minLen, maxLen) {
+      return value is string && value.size() >= minLen && value.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isNonNegInt(value, maxVal) {
+      return value is int && value >= 0 && value <= maxVal;
+    }
+
+    function isStringList(value, maxLen) {
+      return value is list && value.size() <= maxLen && (value.size() == 0 || value[0] is string);
+    }
+
+    function isMapList(value, maxLen) {
+      return value is list && value.size() <= maxLen && (value.size() == 0 || value[0] is map);
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidFighter(data) {
+      return isValidString(data.name, 1, 80) &&
+             isValidString(data.team, 1, 60) &&
+             isValidString(data.archetype, 1, 40) &&
+             isOptionalString(data, 'photoPath', 500) &&
+             isOptionalString(data, 'drawableResName', 120) &&
+             isValidString(data.filterMode, 1, 40) &&
+             isNonNegInt(data.xp, 10000000) &&
+             (data.level is int && data.level >= 1 && data.level <= 999) &&
+             isNonNegInt(data.wins, 100000) &&
+             isNonNegInt(data.losses, 100000) &&
+             isNonNegInt(data.currentStreak, 100000) &&
+             isNonNegInt(data.bestStreak, 100000) &&
+             isNonNegInt(data.totalPointsScored, 10000000) &&
+             isNonNegInt(data.pointsOf1, 10000000) &&
+             isNonNegInt(data.pointsOf2, 10000000) &&
+             isNonNegInt(data.totalFouls, 1000000) &&
+             (data.pointsDifferential is int && data.pointsDifferential >= -10000000 && data.pointsDifferential <= 10000000) &&
+             isNonNegInt(data.triplesMade, 1000000) &&
+             isNonNegInt(data.knockoutWins, 100000) &&
+             (data.earnedBadgeIds is string && data.earnedBadgeIds.size() <= 1000) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGym(data) {
+      return isValidString(data.name, 1, 120) &&
+             isValidString(data.badgeName, 1, 80) &&
+             isValidString(data.badgeCode, 1, 10) &&
+             (data.accentColorHex is int) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBattle(data) {
+      return isValidString(data.gymId, 1, 128) &&
+             isValidString(data.gymName, 1, 120) &&
+             isValidString(data.gameMode, 1, 40) &&
+             (data.player1Id is string && data.player1Id.size() <= 128) &&
+             isValidString(data.player1Name, 1, 100) &&
+             isValidString(data.player1Team, 1, 60) &&
+             (data.player2Id is string && data.player2Id.size() <= 128) &&
+             isValidString(data.player2Name, 1, 100) &&
+             isValidString(data.player2Team, 1, 60) &&
+             (data.winnerId is string && data.winnerId.size() <= 128) &&
+             isValidString(data.winnerName, 1, 100) &&
+             isValidString(data.winnerTeam, 1, 60) &&
+             isNonNegInt(data.hpLimit, 200) &&
+             isNonNegInt(data.winnerRemainingHp, 200) &&
+             isNonNegInt(data.player1Fouls, 1000) &&
+             isNonNegInt(data.player2Fouls, 1000) &&
+             isOptionalString(data, 'tournamentMatchId', 128) &&
+             isOptionalString(data, 'badgeAwardedId', 128) &&
+             (data.battleLogSummary is string && data.battleLogSummary.size() <= 2000) &&
+             isMapList(data.playerStats, 16) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTournamentConfig(data) {
+      return isValidString(data.format, 1, 40) &&
+             isStringList(data.roomiesRosterIds, 16) &&
+             isStringList(data.calleRosterIds, 16) &&
+             isNonNegInt(data.roomiesWins, 10000) &&
+             isNonNegInt(data.calleWins, 10000) &&
+             isOptionalString(data, 'championTeam', 60) &&
+             isOptionalString(data, 'championPlayerId', 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTournamentMatch(data) {
+      return isValidString(data.format, 1, 40) &&
+             isValidString(data.roundName, 1, 80) &&
+             isNonNegInt(data.roundOrder, 1000) &&
+             isOptionalString(data, 'player1Id', 128) &&
+             isOptionalString(data, 'player2Id', 128) &&
+             isOptionalString(data, 'winnerId', 128) &&
+             isOptionalString(data, 'scoreSummary', 60) &&
+             (data.completed is bool) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- USER-SCOPED ROOMIES ARENA COLLECTIONS ---
+
+    match /users/{userId}/fighters/{fighterId} {
+      allow get: if isOwner(userId) && isValidId(fighterId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(fighterId) &&
+                       incoming().keys().hasAll([
+                         'name', 'team', 'archetype', 'filterMode', 'xp', 'level',
+                         'wins', 'losses', 'currentStreak', 'bestStreak',
+                         'totalPointsScored', 'pointsOf1', 'pointsOf2', 'totalFouls',
+                         'pointsDifferential', 'triplesMade', 'knockoutWins',
+                         'earnedBadgeIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'name', 'team', 'archetype', 'photoPath', 'drawableResName',
+                         'filterMode', 'xp', 'level', 'wins', 'losses',
+                         'currentStreak', 'bestStreak', 'totalPointsScored',
+                         'pointsOf1', 'pointsOf2', 'totalFouls', 'pointsDifferential',
+                         'triplesMade', 'knockoutWins', 'earnedBadgeIds',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFighter(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(fighterId) &&
+                       isValidFighter(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'team', 'archetype', 'photoPath', 'drawableResName',
+                         'filterMode', 'xp', 'level', 'wins', 'losses',
+                         'currentStreak', 'bestStreak', 'totalPointsScored',
+                         'pointsOf1', 'pointsOf2', 'totalFouls', 'pointsDifferential',
+                         'triplesMade', 'knockoutWins', 'earnedBadgeIds', 'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(fighterId);
+    }
+
+    match /users/{userId}/gyms/{gymId} {
+      allow get: if isOwner(userId) && isValidId(gymId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(gymId) &&
+                       incoming().keys().hasAll(['name', 'badgeName', 'badgeCode', 'accentColorHex', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['name', 'badgeName', 'badgeCode', 'accentColorHex', 'createdAt', 'updatedAt']) &&
+                       isValidGym(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(gymId) &&
+                       isValidGym(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'badgeName', 'badgeCode', 'accentColorHex', 'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(gymId);
+    }
+
+    match /users/{userId}/battles/{battleId} {
+      allow get: if isOwner(userId) && isValidId(battleId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(battleId) &&
+                       incoming().keys().hasAll([
+                         'gymId', 'gymName', 'gameMode',
+                         'player1Id', 'player1Name', 'player1Team',
+                         'player2Id', 'player2Name', 'player2Team',
+                         'winnerId', 'winnerName', 'winnerTeam',
+                         'hpLimit', 'winnerRemainingHp', 'player1Fouls', 'player2Fouls',
+                         'battleLogSummary', 'playerStats', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'gymId', 'gymName', 'gameMode',
+                         'player1Id', 'player1Name', 'player1Team',
+                         'player2Id', 'player2Name', 'player2Team',
+                         'winnerId', 'winnerName', 'winnerTeam',
+                         'hpLimit', 'winnerRemainingHp', 'player1Fouls', 'player2Fouls',
+                         'tournamentMatchId', 'badgeAwardedId',
+                         'battleLogSummary', 'playerStats', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidBattle(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(battleId) &&
+                       isValidBattle(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'badgeAwardedId', 'battleLogSummary', 'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(battleId);
+    }
+
+    match /users/{userId}/tournament/{configId} {
+      allow get: if isOwner(userId) && isValidId(configId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(configId) &&
+                       incoming().keys().hasAll([
+                         'format', 'roomiesRosterIds', 'calleRosterIds',
+                         'roomiesWins', 'calleWins', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'format', 'roomiesRosterIds', 'calleRosterIds',
+                         'roomiesWins', 'calleWins', 'championTeam', 'championPlayerId',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTournamentConfig(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(configId) &&
+                       isValidTournamentConfig(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'format', 'roomiesRosterIds', 'calleRosterIds',
+                         'roomiesWins', 'calleWins', 'championTeam', 'championPlayerId', 'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(configId);
+    }
+
+    match /users/{userId}/tournamentMatches/{matchId} {
+      allow get: if isOwner(userId) && isValidId(matchId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(matchId) &&
+                       incoming().keys().hasAll([
+                         'format', 'roundName', 'roundOrder', 'completed', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'format', 'roundName', 'roundOrder', 'player1Id', 'player2Id',
+                         'winnerId', 'scoreSummary', 'completed', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTournamentMatch(incoming());
+      allow update: if isOwner(userId) &&
+                       isValidId(matchId) &&
+                       isValidTournamentMatch(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'format', 'roundName', 'roundOrder', 'player1Id', 'player2Id',
+                         'winnerId', 'scoreSummary', 'completed', 'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(matchId);
+    }
+  }
+}

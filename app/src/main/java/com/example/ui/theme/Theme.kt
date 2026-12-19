@@ -13,24 +13,24 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
 private val ArenaDarkColorScheme = darkColorScheme(
-    primary = CobaltBlue,
+    primary = RoyalBlueBright,
     onPrimary = PureWhite,
-    primaryContainer = ArenaSurfaceHighest,
-    onPrimaryContainer = CobaltAccent,
-    secondary = CobaltAccent,
+    primaryContainer = Color(0xFF172554),
+    onPrimaryContainer = RoyalBlueLight,
+    secondary = RoyalBlue,
     onSecondary = PureWhite,
     secondaryContainer = ArenaSurfaceElevated,
     onSecondaryContainer = PureWhite,
-    tertiary = PureRed,
+    tertiary = AlertRedBright,
     onTertiary = PureWhite,
-    error = PureRed,
+    error = AlertRed,
     onError = PureWhite,
-    errorContainer = Color(0xFF3A080C),
-    onErrorContainer = PureRed,
+    errorContainer = Color(0xFF450A0A),
+    onErrorContainer = AlertRedBright,
     background = PureBlack,
-    onBackground = PureWhite,
+    onBackground = TextPrimary,
     surface = ArenaSurface,
-    onSurface = PureWhite,
+    onSurface = TextPrimary,
     surfaceVariant = ArenaSurfaceElevated,
     onSurfaceVariant = TextSecondary,
     surfaceContainerLowest = PureBlack,
@@ -38,7 +38,7 @@ private val ArenaDarkColorScheme = darkColorScheme(
     surfaceContainer = ArenaSurfaceElevated,
     surfaceContainerHigh = ArenaSurfaceHighest,
     outline = ArenaBorder,
-    outlineVariant = Color(0xFF1A202E)
+    outlineVariant = Color(0xFF1E2533)
 )
 
 val ArenaShapes = Shapes(

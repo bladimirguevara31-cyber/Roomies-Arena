@@ -21,8 +21,8 @@ object BackupManager {
     suspend fun exportToJson(context: Context, payload: BackupPayload): String =
         withContext(Dispatchers.IO) {
             val root = JSONObject()
-            root.put("schemaVersion", 1)
-            root.put("app", "ROOMIES_CHECK_BALL_ARENA")
+            root.put("schemaVersion", 2)
+            root.put("app", "ROOMIES_ARENA_V2_1")
             root.put("exportedAt", System.currentTimeMillis())
 
             val fightersArr = JSONArray()
@@ -41,6 +41,12 @@ object BackupManager {
                     put("currentStreak", f.currentStreak)
                     put("bestStreak", f.bestStreak)
                     put("totalPointsScored", f.totalPointsScored)
+                    put("pointsOf1", f.pointsOf1)
+                    put("pointsOf2", f.pointsOf2)
+                    put("totalFouls", f.totalFouls)
+                    put("pointsDifferential", f.pointsDifferential)
+                    put("triplesMade", f.triplesMade)
+                    put("knockoutWins", f.knockoutWins)
                     put("earnedBadgeIds", f.earnedBadgeIds)
                     put("createdAt", f.createdAt)
 
@@ -75,6 +81,7 @@ object BackupManager {
                     put("id", b.id)
                     put("gymId", b.gymId)
                     put("gymName", b.gymName)
+                    put("gameMode", b.gameMode)
                     put("player1Id", b.player1Id)
                     put("player1Name", b.player1Name)
                     put("player1Team", b.player1Team)
@@ -91,6 +98,7 @@ object BackupManager {
                     put("tournamentMatchId", b.tournamentMatchId ?: JSONObject.NULL)
                     put("badgeAwardedId", b.badgeAwardedId ?: JSONObject.NULL)
                     put("battleLogSummary", b.battleLogSummary)
+                    put("playerStatsJson", b.playerStatsJson)
                     put("timestamp", b.timestamp)
                 })
             }
@@ -163,6 +171,12 @@ object BackupManager {
                         currentStreak = obj.optInt("currentStreak", 0),
                         bestStreak = obj.optInt("bestStreak", 0),
                         totalPointsScored = obj.optInt("totalPointsScored", 0),
+                        pointsOf1 = obj.optInt("pointsOf1", 0),
+                        pointsOf2 = obj.optInt("pointsOf2", 0),
+                        totalFouls = obj.optInt("totalFouls", 0),
+                        pointsDifferential = obj.optInt("pointsDifferential", 0),
+                        triplesMade = obj.optInt("triplesMade", 0),
+                        knockoutWins = obj.optInt("knockoutWins", 0),
                         earnedBadgeIds = obj.optString("earnedBadgeIds", ""),
                         createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                     )
@@ -194,6 +208,7 @@ object BackupManager {
                         id = obj.getString("id"),
                         gymId = obj.getString("gymId"),
                         gymName = obj.getString("gymName"),
+                        gameMode = obj.optString("gameMode", DomainUtils.MODE_1V1),
                         player1Id = obj.getString("player1Id"),
                         player1Name = obj.getString("player1Name"),
                         player1Team = obj.getString("player1Team"),
@@ -210,6 +225,7 @@ object BackupManager {
                         tournamentMatchId = if (obj.isNull("tournamentMatchId")) null else obj.optString("tournamentMatchId"),
                         badgeAwardedId = if (obj.isNull("badgeAwardedId")) null else obj.optString("badgeAwardedId"),
                         battleLogSummary = obj.optString("battleLogSummary", ""),
+                        playerStatsJson = obj.optString("playerStatsJson", "[]"),
                         timestamp = obj.optLong("timestamp", System.currentTimeMillis())
                     )
                 )

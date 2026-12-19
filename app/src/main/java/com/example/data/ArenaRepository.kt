@@ -1,8 +1,10 @@
 package com.example.data
 
 import android.content.Context
+import android.net.Uri
 import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 
 data class BattleResultOutcome(
@@ -18,18 +20,96 @@ data class BattleResultOutcome(
 
 class ArenaRepository(
     private val context: Context,
-    private val db: ArenaDatabase
+    private val db: ArenaDatabase,
+    private val storageService: StorageService = HybridStorageService(context, db),
+    private val firestoreSync: FirestoreSyncRepository? = null
 ) {
     private val fighterDao = db.fighterDao()
     private val gymDao = db.gymDao()
     private val battleDao = db.battleRecordDao()
     private val tournamentDao = db.tournamentDao()
 
-    val fightersFlow: Flow<List<FighterEntity>> = fighterDao.observeAllFighters()
-    val gymsFlow: Flow<List<GymEntity>> = gymDao.observeAllGyms()
-    val battlesFlow: Flow<List<BattleRecordEntity>> = battleDao.observeAllBattles()
-    val tournamentConfigFlow: Flow<TournamentConfigEntity?> = tournamentDao.observeConfig()
-    val tournamentMatchesFlow: Flow<List<TournamentMatchEntity>> = tournamentDao.observeMatches()
+    val cloudConfigFlow: StateFlow<CloudConfig> = storageService.cloudConfig
+    val fightersFlow: Flow<List<FighterEntity>> = storageService.fightersFlow
+    val gymsFlow: Flow<List<GymEntity>> = storageService.gymsFlow
+    val battlesFlow: Flow<List<BattleRecordEntity>> = storageService.battlesFlow
+    val tournamentConfigFlow: Flow<TournamentConfigEntity?> = storageService.tournamentConfigFlow
+    val tournamentMatchesFlow: Flow<List<TournamentMatchEntity>> = storageService.tournamentMatchesFlow
+
+    suspend fun processFighterPhoto(sourceUri: Uri, filterMode: String): String? {
+        return ImageProcessor.processAndSaveFighterPhoto(context, sourceUri, filterMode)
+    }
+
+    suspend fun reprocessFighterPhoto(rawSourceUri: Uri, filterMode: String): String? {
+        return ImageProcessor.reprocessExistingFile(context, rawSourceUri, filterMode)
+    }
+
+    suspend fun bootstrapCloudOrSeed(): Result<String> {
+        ensureSeeded()
+        val sync = firestoreSync ?: return Result.success("Modo local activo.")
+        val remoteCheck = sync.hasRemoteGyms()
+        return remoteCheck.fold(
+            onSuccess = { hasRemote ->
+                if (!hasRemote) {
+                    sync.pushFullSnapshot(
+                        fighters = fighterDao.getAllFightersOnce(),
+                        gyms = gymDao.getAllGymsOnce(),
+                        battles = battleDao.getAllBattlesOnce(),
+                        tournamentConfig = tournamentDao.getConfigOnce(),
+                        tournamentMatches = tournamentDao.getMatchesOnce()
+                    )
+                } else {
+                    Result.success("Sincronizado en tiempo real con Firebase Firestore.")
+                }
+            },
+            onFailure = { Result.failure(it) }
+        )
+    }
+
+    suspend fun applyRemoteFighters(remote: List<FighterEntity>) {
+        if (remote.isEmpty()) return
+        db.withTransaction {
+            val localById = fighterDao.getAllFightersOnce().associateBy { it.id }
+            val merged = remote.map { item ->
+                // Preserve local absolute photo file path if cloud entry doesn't carry one
+                val localPhoto = localById[item.id]?.photoPath
+                if (item.photoPath.isNullOrBlank() && !localPhoto.isNullOrBlank()) {
+                    item.copy(photoPath = localPhoto)
+                } else {
+                    item
+                }
+            }
+            fighterDao.deleteAll()
+            fighterDao.insertAll(merged)
+        }
+    }
+
+    suspend fun applyRemoteGyms(remote: List<GymEntity>) {
+        if (remote.isEmpty()) return
+        db.withTransaction {
+            gymDao.deleteAll()
+            gymDao.insertAll(remote)
+        }
+    }
+
+    suspend fun applyRemoteBattles(remote: List<BattleRecordEntity>) {
+        db.withTransaction {
+            battleDao.deleteAll()
+            if (remote.isNotEmpty()) battleDao.insertAll(remote)
+        }
+    }
+
+    suspend fun applyRemoteTournamentConfig(remote: TournamentConfigEntity?) {
+        if (remote == null) return
+        tournamentDao.upsertConfig(remote)
+    }
+
+    suspend fun applyRemoteTournamentMatches(remote: List<TournamentMatchEntity>) {
+        db.withTransaction {
+            tournamentDao.clearMatches()
+            if (remote.isNotEmpty()) tournamentDao.insertMatches(remote)
+        }
+    }
 
     suspend fun ensureSeeded() {
         if (gymDao.countGyms() == 0) {
@@ -39,7 +119,7 @@ class ArenaRepository(
                     name = "Gimnasio San Agustín - Hornos de Cal",
                     badgeName = "Medalla Hornos de Cal",
                     badgeCode = "CAL",
-                    accentColorHex = 0xFF4C88FF,
+                    accentColorHex = 0xFF2563EB,
                     createdAt = 1000L
                 ),
                 GymEntity(
@@ -47,7 +127,7 @@ class ArenaRepository(
                     name = "Gimnasio El Valle - La Ceibita",
                     badgeName = "Medalla La Ceibita",
                     badgeCode = "CEI",
-                    accentColorHex = 0xFFFF0000,
+                    accentColorHex = 0xFFEF4444,
                     createdAt = 2000L
                 ),
                 GymEntity(
@@ -55,7 +135,7 @@ class ArenaRepository(
                     name = "Gimnasio Chacao",
                     badgeName = "Medalla Chacao",
                     badgeCode = "CHC",
-                    accentColorHex = 0xFFFFFFFF,
+                    accentColorHex = 0xFFF8FAFC,
                     createdAt = 3000L
                 )
             )
@@ -71,13 +151,19 @@ class ArenaRepository(
                     archetype = "Francotirador",
                     drawableResName = "img_fighter_dante_1797427269592",
                     filterMode = DomainUtils.FILTER_BW_EDITORIAL,
-                    xp = 240,
-                    level = DomainUtils.calculateLevel(240),
-                    wins = 2,
+                    xp = 320,
+                    level = DomainUtils.calculateLevel(320),
+                    wins = 3,
                     losses = 1,
-                    currentStreak = 1,
+                    currentStreak = 2,
                     bestStreak = 2,
-                    totalPointsScored = 28,
+                    totalPointsScored = 39,
+                    pointsOf1 = 15,
+                    pointsOf2 = 12,
+                    totalFouls = 3,
+                    pointsDifferential = 11,
+                    triplesMade = 9,
+                    knockoutWins = 1,
                     earnedBadgeIds = "gym_san_agustin",
                     createdAt = 1000L
                 ),
@@ -88,15 +174,44 @@ class ArenaRepository(
                     archetype = "Slasher",
                     drawableResName = "img_fighter_kairo_1797427269768",
                     filterMode = DomainUtils.FILTER_BW_EDITORIAL,
+                    xp = 210,
+                    level = DomainUtils.calculateLevel(210),
+                    wins = 2,
+                    losses = 1,
+                    currentStreak = 1,
+                    bestStreak = 2,
+                    totalPointsScored = 25,
+                    pointsOf1 = 17,
+                    pointsOf2 = 4,
+                    totalFouls = 4,
+                    pointsDifferential = 5,
+                    triplesMade = 3,
+                    knockoutWins = 0,
+                    earnedBadgeIds = "",
+                    createdAt = 2000L
+                ),
+                FighterEntity(
+                    id = "fighter_santi",
+                    name = "Santi \"Cobra\"",
+                    team = DomainUtils.TEAM_ROOMIES,
+                    archetype = "All-Around",
+                    drawableResName = null,
+                    filterMode = DomainUtils.FILTER_BW_EDITORIAL,
                     xp = 150,
                     level = DomainUtils.calculateLevel(150),
                     wins = 1,
                     losses = 0,
                     currentStreak = 1,
                     bestStreak = 1,
-                    totalPointsScored = 11,
+                    totalPointsScored = 14,
+                    pointsOf1 = 8,
+                    pointsOf2 = 3,
+                    totalFouls = 1,
+                    pointsDifferential = 4,
+                    triplesMade = 5,
+                    knockoutWins = 0,
                     earnedBadgeIds = "",
-                    createdAt = 2000L
+                    createdAt = 2500L
                 ),
                 FighterEntity(
                     id = "fighter_vega",
@@ -105,13 +220,19 @@ class ArenaRepository(
                     archetype = "Defensor",
                     drawableResName = "img_fighter_vega_1797427269385",
                     filterMode = DomainUtils.FILTER_BW_EDITORIAL,
-                    xp = 300,
-                    level = DomainUtils.calculateLevel(300),
-                    wins = 2,
+                    xp = 350,
+                    level = DomainUtils.calculateLevel(350),
+                    wins = 3,
                     losses = 0,
-                    currentStreak = 2,
-                    bestStreak = 2,
-                    totalPointsScored = 22,
+                    currentStreak = 3,
+                    bestStreak = 3,
+                    totalPointsScored = 33,
+                    pointsOf1 = 19,
+                    pointsOf2 = 7,
+                    totalFouls = 2,
+                    pointsDifferential = 14,
+                    triplesMade = 4,
+                    knockoutWins = 1,
                     earnedBadgeIds = "gym_el_valle",
                     createdAt = 3000L
                 ),
@@ -122,18 +243,110 @@ class ArenaRepository(
                     archetype = "All-Around",
                     drawableResName = "img_fighter_morro_1797427269832",
                     filterMode = DomainUtils.FILTER_BW_EDITORIAL,
-                    xp = 130,
-                    level = DomainUtils.calculateLevel(130),
+                    xp = 180,
+                    level = DomainUtils.calculateLevel(180),
+                    wins = 1,
+                    losses = 2,
+                    currentStreak = 0,
+                    bestStreak = 1,
+                    totalPointsScored = 24,
+                    pointsOf1 = 12,
+                    pointsOf2 = 6,
+                    totalFouls = 6,
+                    pointsDifferential = -4,
+                    triplesMade = 6,
+                    knockoutWins = 0,
+                    earnedBadgeIds = "",
+                    createdAt = 4000L
+                ),
+                FighterEntity(
+                    id = "fighter_rocco",
+                    name = "Rocco \"Muralla\"",
+                    team = DomainUtils.TEAM_CALLE,
+                    archetype = "Defensor",
+                    drawableResName = null,
+                    filterMode = DomainUtils.FILTER_BW_EDITORIAL,
+                    xp = 110,
+                    level = DomainUtils.calculateLevel(110),
                     wins = 1,
                     losses = 1,
                     currentStreak = 0,
                     bestStreak = 1,
-                    totalPointsScored = 19,
+                    totalPointsScored = 12,
+                    pointsOf1 = 10,
+                    pointsOf2 = 1,
+                    totalFouls = 5,
+                    pointsDifferential = -2,
+                    triplesMade = 2,
+                    knockoutWins = 0,
                     earnedBadgeIds = "",
-                    createdAt = 4000L
+                    createdAt = 4500L
                 )
             )
             fighterDao.insertAll(defaultFighters)
+        }
+
+        if (battleDao.getAllBattlesOnce().isEmpty()) {
+            val now = System.currentTimeMillis()
+            val sampleBattles = listOf(
+                BattleRecordEntity(
+                    id = "seed_battle_1",
+                    gymId = "gym_san_agustin",
+                    gymName = "Gimnasio San Agustín - Hornos de Cal",
+                    gameMode = DomainUtils.MODE_1V1,
+                    player1Id = "fighter_dante",
+                    player1Name = "Dante \"Relámpago\"",
+                    player1Team = DomainUtils.TEAM_ROOMIES,
+                    player2Id = "fighter_morro",
+                    player2Name = "Morro \"99\"",
+                    player2Team = DomainUtils.TEAM_CALLE,
+                    winnerId = "fighter_dante",
+                    winnerName = "Dante \"Relámpago\"",
+                    winnerTeam = DomainUtils.TEAM_ROOMIES,
+                    hpLimit = 11,
+                    winnerRemainingHp = 4,
+                    player1Fouls = 1,
+                    player2Fouls = 2,
+                    battleLogSummary = "> [Dante] K.O. con tiro de 2 pts.",
+                    playerStatsJson = PlayerMatchStat.listToJson(
+                        listOf(
+                            PlayerMatchStat("fighter_dante", "Dante \"Relámpago\"", DomainUtils.TEAM_ROOMIES, 5, 3, 11, 1, 4, true),
+                            PlayerMatchStat("fighter_morro", "Morro \"99\"", DomainUtils.TEAM_CALLE, 3, 2, 7, 2, -4, false)
+                        )
+                    ),
+                    timestamp = now - 86_400_000L
+                ),
+                BattleRecordEntity(
+                    id = "seed_battle_2",
+                    gymId = "gym_el_valle",
+                    gymName = "Gimnasio El Valle - La Ceibita",
+                    gameMode = DomainUtils.MODE_2V2,
+                    player1Id = "fighter_vega",
+                    player1Name = "TEAM CALLE (2v2)",
+                    player1Team = DomainUtils.TEAM_CALLE,
+                    player2Id = "fighter_kairo",
+                    player2Name = "TEAM ROOMIES (2v2)",
+                    player2Team = DomainUtils.TEAM_ROOMIES,
+                    winnerId = "fighter_vega",
+                    winnerName = "TEAM CALLE",
+                    winnerTeam = DomainUtils.TEAM_CALLE,
+                    hpLimit = 15,
+                    winnerRemainingHp = 3,
+                    player1Fouls = 2,
+                    player2Fouls = 3,
+                    battleLogSummary = "> Duelo 2vs2 cerrado 15-12.",
+                    playerStatsJson = PlayerMatchStat.listToJson(
+                        listOf(
+                            PlayerMatchStat("fighter_vega", "Vega \"Candado\"", DomainUtils.TEAM_CALLE, 5, 2, 9, 1, 3, true),
+                            PlayerMatchStat("fighter_rocco", "Rocco \"Muralla\"", DomainUtils.TEAM_CALLE, 4, 1, 6, 1, 3, true),
+                            PlayerMatchStat("fighter_kairo", "Kairo \"Asfalto\"", DomainUtils.TEAM_ROOMIES, 6, 1, 8, 2, -3, false),
+                            PlayerMatchStat("fighter_dante", "Dante \"Relámpago\"", DomainUtils.TEAM_ROOMIES, 2, 1, 4, 1, -3, false)
+                        )
+                    ),
+                    timestamp = now - 43_200_000L
+                )
+            )
+            battleDao.insertAll(sampleBattles)
         }
 
         if (tournamentDao.getConfigOnce() == null) {
@@ -141,10 +354,56 @@ class ArenaRepository(
                 TournamentConfigEntity(
                     id = 1,
                     format = DomainUtils.FORMAT_KING_OF_COURT,
-                    roomiesRosterIds = "fighter_dante,fighter_kairo",
-                    calleRosterIds = "fighter_vega,fighter_morro"
+                    roomiesRosterIds = "fighter_dante,fighter_kairo,fighter_santi",
+                    calleRosterIds = "fighter_vega,fighter_morro,fighter_rocco"
                 )
             )
+        }
+    }
+
+    fun updateCloudConfig(config: CloudConfig) {
+        storageService.updateCloudConfig(config)
+    }
+
+    suspend fun syncToCloudNow(): Result<String> {
+        val sync = firestoreSync
+        if (sync != null) {
+            return sync.pushFullSnapshot(
+                fighters = fighterDao.getAllFightersOnce(),
+                gyms = gymDao.getAllGymsOnce(),
+                battles = battleDao.getAllBattlesOnce(),
+                tournamentConfig = tournamentDao.getConfigOnce(),
+                tournamentMatches = tournamentDao.getMatchesOnce()
+            )
+        }
+        val json = exportBackupJson()
+        return storageService.syncWithCloud(json)
+    }
+
+    suspend fun pullAndRestoreFromCloud(): Result<String> {
+        val sync = firestoreSync
+        if (sync != null) {
+            return sync.pullFullSnapshot().mapCatching { payload ->
+                if (payload.gyms.isEmpty() && payload.fighters.isEmpty()) {
+                    "No se encontraron datos en Firebase Firestore aún."
+                } else {
+                    applyRemoteGyms(payload.gyms)
+                    applyRemoteFighters(payload.fighters)
+                    applyRemoteBattles(payload.battles)
+                    applyRemoteTournamentConfig(payload.tournamentConfig)
+                    applyRemoteTournamentMatches(payload.tournamentMatches)
+                    "Datos descargados desde Firebase Firestore."
+                }
+            }
+        }
+        val res = storageService.pullFromCloud()
+        return res.mapCatching { json ->
+            if (json.isNullOrBlank()) {
+                "No se encontró respaldo remoto aún."
+            } else {
+                importBackupJson(json)
+                "Datos sincronizados desde la nube."
+            }
         }
     }
 
@@ -167,6 +426,8 @@ class ArenaRepository(
             createdAt = System.currentTimeMillis()
         )
         fighterDao.insertFighter(fighter)
+        firestoreSync?.upsertFighter(fighter, isUpdate = false)
+        maybeAutoSync()
         return fighter
     }
 
@@ -180,6 +441,8 @@ class ArenaRepository(
             createdAt = System.currentTimeMillis()
         )
         gymDao.insertGym(gym)
+        firestoreSync?.upsertGym(gym, isUpdate = false)
+        maybeAutoSync()
         return gym
     }
 
@@ -190,21 +453,37 @@ class ArenaRepository(
         winnerId: String,
         hpLimit: Int,
         winnerRemainingHp: Int,
-        p1PointsScored: Int,
-        p2PointsScored: Int,
+        p1Pts1Count: Int,
+        p1Pts2Count: Int,
+        p2Pts1Count: Int,
+        p2Pts2Count: Int,
         p1Fouls: Int,
         p2Fouls: Int,
         battleLogLines: List<String>,
         tournamentMatchId: String? = null
     ): BattleResultOutcome? {
-        return db.withTransaction {
+        val outcome = db.withTransaction {
             val p1 = fighterDao.getFighterById(player1Id) ?: return@withTransaction null
             val p2 = fighterDao.getFighterById(player2Id) ?: return@withTransaction null
             val winner = if (winnerId == p1.id) p1 else p2
             val loser = if (winnerId == p1.id) p2 else p1
 
-            val winnerPoints = if (winner.id == p1.id) p1PointsScored else p2PointsScored
-            val loserPoints = if (loser.id == p1.id) p1PointsScored else p2PointsScored
+            val p1Total = p1Pts1Count + p1Pts2Count * 2
+            val p2Total = p2Pts1Count + p2Pts2Count * 2
+            val p1Diff = p1Total - p2Total
+            val p2Diff = p2Total - p1Total
+
+            val winnerPts1 = if (winner.id == p1.id) p1Pts1Count else p2Pts1Count
+            val winnerPts2 = if (winner.id == p1.id) p1Pts2Count else p2Pts2Count
+            val winnerFouls = if (winner.id == p1.id) p1Fouls else p2Fouls
+            val winnerTotal = if (winner.id == p1.id) p1Total else p2Total
+            val winnerDiff = if (winner.id == p1.id) p1Diff else p2Diff
+
+            val loserPts1 = if (loser.id == p1.id) p1Pts1Count else p2Pts1Count
+            val loserPts2 = if (loser.id == p1.id) p1Pts2Count else p2Pts2Count
+            val loserFouls = if (loser.id == p1.id) p1Fouls else p2Fouls
+            val loserTotal = if (loser.id == p1.id) p1Total else p2Total
+            val loserDiff = if (loser.id == p1.id) p1Diff else p2Diff
 
             val newWinnerXp = winner.xp + DomainUtils.XP_WIN
             val newWinnerLevel = DomainUtils.calculateLevel(newWinnerXp)
@@ -215,7 +494,11 @@ class ArenaRepository(
                 wins = winner.wins + 1,
                 currentStreak = newWinnerStreak,
                 bestStreak = maxOf(winner.bestStreak, newWinnerStreak),
-                totalPointsScored = winner.totalPointsScored + winnerPoints
+                totalPointsScored = winner.totalPointsScored + winnerTotal,
+                pointsOf1 = winner.pointsOf1 + winnerPts1,
+                pointsOf2 = winner.pointsOf2 + winnerPts2,
+                totalFouls = winner.totalFouls + winnerFouls,
+                pointsDifferential = winner.pointsDifferential + winnerDiff
             )
 
             val newLoserXp = loser.xp + DomainUtils.XP_LOSS
@@ -225,11 +508,20 @@ class ArenaRepository(
                 level = newLoserLevel,
                 losses = loser.losses + 1,
                 currentStreak = 0,
-                totalPointsScored = loser.totalPointsScored + loserPoints
+                totalPointsScored = loser.totalPointsScored + loserTotal,
+                pointsOf1 = loser.pointsOf1 + loserPts1,
+                pointsOf2 = loser.pointsOf2 + loserPts2,
+                totalFouls = loser.totalFouls + loserFouls,
+                pointsDifferential = loser.pointsDifferential + loserDiff
             )
 
             fighterDao.updateFighter(updatedWinner)
             fighterDao.updateFighter(updatedLoser)
+
+            val stats = listOf(
+                PlayerMatchStat(p1.id, p1.name, p1.team, p1Pts1Count, p1Pts2Count, p1Total, p1Fouls, p1Diff, winner.id == p1.id),
+                PlayerMatchStat(p2.id, p2.name, p2.team, p2Pts1Count, p2Pts2Count, p2Total, p2Fouls, p2Diff, winner.id == p2.id)
+            )
 
             val battleId = "battle_${UUID.randomUUID()}"
             battleDao.insertBattle(
@@ -237,6 +529,7 @@ class ArenaRepository(
                     id = battleId,
                     gymId = gym.id,
                     gymName = gym.name,
+                    gameMode = DomainUtils.MODE_1V1,
                     player1Id = p1.id,
                     player1Name = p1.name,
                     player1Team = p1.team,
@@ -252,6 +545,7 @@ class ArenaRepository(
                     player2Fouls = p2Fouls,
                     tournamentMatchId = tournamentMatchId,
                     battleLogSummary = battleLogLines.take(12).joinToString("\n"),
+                    playerStatsJson = PlayerMatchStat.listToJson(stats),
                     timestamp = System.currentTimeMillis()
                 )
             )
@@ -276,6 +570,111 @@ class ArenaRepository(
                 xpGainedLoser = DomainUtils.XP_LOSS
             )
         }
+        firestoreSync?.let { sync ->
+            val p1After = fighterDao.getFighterById(player1Id)
+            val p2After = fighterDao.getFighterById(player2Id)
+            if (p1After != null) sync.upsertFighter(p1After, isUpdate = true)
+            if (p2After != null) sync.upsertFighter(p2After, isUpdate = true)
+            outcome?.let { out ->
+                battleDao.getAllBattlesOnce().find { it.id == out.battleId }?.let { rec ->
+                    sync.createBattle(rec)
+                }
+            }
+            if (tournamentMatchId != null) {
+                tournamentDao.getConfigOnce()?.let { sync.upsertTournamentConfig(it) }
+                tournamentDao.getMatchesOnce().forEach { sync.upsertTournamentMatch(it) }
+            }
+        }
+        maybeAutoSync()
+        return outcome
+    }
+
+    /**
+     * Records multi-player match results for 2vs2, 3vs3, Triples, and Knockout modes,
+     * updating each participant's historical stats, XP, levels, and match history.
+     */
+    suspend fun recordMultiPlayerMatch(
+        gym: GymEntity,
+        gameMode: String,
+        teamALabel: String,
+        teamBLabel: String,
+        winnerTeamLabel: String,
+        targetScore: Int,
+        margin: Int,
+        playerStats: List<PlayerMatchStat>,
+        triplesCountByPlayer: Map<String, Int> = emptyMap(),
+        knockoutChampionId: String? = null,
+        summaryLog: String
+    ): String {
+        val battleId = "battle_${UUID.randomUUID()}"
+        db.withTransaction {
+            for (stat in playerStats) {
+                val fighter = fighterDao.getFighterById(stat.playerId) ?: continue
+                val xpGain = if (stat.won) DomainUtils.XP_WIN else DomainUtils.XP_LOSS
+                val newXp = fighter.xp + xpGain
+                val newLevel = DomainUtils.calculateLevel(newXp)
+                val newStreak = if (stat.won) fighter.currentStreak + 1 else 0
+                val extraTriples = triplesCountByPlayer[fighter.id] ?: 0
+                val extraKoWin = if (knockoutChampionId == fighter.id) 1 else 0
+
+                fighterDao.updateFighter(
+                    fighter.copy(
+                        xp = newXp,
+                        level = newLevel,
+                        wins = fighter.wins + if (stat.won) 1 else 0,
+                        losses = fighter.losses + if (!stat.won) 1 else 0,
+                        currentStreak = newStreak,
+                        bestStreak = maxOf(fighter.bestStreak, newStreak),
+                        totalPointsScored = fighter.totalPointsScored + stat.totalPts,
+                        pointsOf1 = fighter.pointsOf1 + stat.pts1,
+                        pointsOf2 = fighter.pointsOf2 + stat.pts2,
+                        totalFouls = fighter.totalFouls + stat.fouls,
+                        pointsDifferential = fighter.pointsDifferential + stat.plusMinus,
+                        triplesMade = fighter.triplesMade + extraTriples,
+                        knockoutWins = fighter.knockoutWins + extraKoWin
+                    )
+                )
+            }
+
+            val firstSide = playerStats.firstOrNull()
+            val secondSide = playerStats.lastOrNull()
+            val winnerSide = playerStats.firstOrNull { it.won }
+            val teamAFouls = playerStats.filter { it.team == teamALabel }.sumOf { it.fouls }
+            val teamBFouls = playerStats.filter { it.team == teamBLabel }.sumOf { it.fouls }
+
+            battleDao.insertBattle(
+                BattleRecordEntity(
+                    id = battleId,
+                    gymId = gym.id,
+                    gymName = gym.name,
+                    gameMode = gameMode,
+                    player1Id = firstSide?.playerId ?: "",
+                    player1Name = teamALabel,
+                    player1Team = teamALabel,
+                    player2Id = secondSide?.playerId ?: "",
+                    player2Name = teamBLabel,
+                    player2Team = teamBLabel,
+                    winnerId = winnerSide?.playerId ?: "",
+                    winnerName = winnerTeamLabel,
+                    winnerTeam = winnerTeamLabel,
+                    hpLimit = targetScore,
+                    winnerRemainingHp = margin.coerceAtLeast(0),
+                    player1Fouls = teamAFouls,
+                    player2Fouls = teamBFouls,
+                    battleLogSummary = summaryLog,
+                    playerStatsJson = PlayerMatchStat.listToJson(playerStats),
+                    timestamp = System.currentTimeMillis()
+                )
+            )
+        }
+        firestoreSync?.let { sync ->
+            playerStats.map { it.playerId }.distinct().forEach { pid ->
+                fighterDao.getFighterById(pid)?.let { sync.upsertFighter(it, isUpdate = true) }
+            }
+            battleDao.getAllBattlesOnce().find { it.id == battleId }?.let { sync.createBattle(it) }
+        }
+        maybeAutoSync()
+        return battleId
     }
 
     suspend fun awardGymBadge(fighterId: String, gymId: String) {
@@ -286,6 +685,8 @@ class ArenaRepository(
                 earnedBadgeIds = DomainUtils.joinBadgeIds(currentBadges + gymId)
             )
             fighterDao.updateFighter(updated)
+            firestoreSync?.upsertFighter(updated, isUpdate = true)
+            maybeAutoSync()
         }
     }
 
@@ -321,7 +722,6 @@ class ArenaRepository(
                         )
                     )
                 } else {
-                    // Direct 1vs1 Elimination Bracket: 4 Quarterfinals (Roomies[i] vs Calle[i]), 2 Semifinals, 1 Final
                     val pairCount = minOf(roomiesRosterIds.size, calleRosterIds.size).coerceAtMost(4)
                     val matches = mutableListOf<TournamentMatchEntity>()
                     for (i in 0 until pairCount) {
@@ -374,6 +774,12 @@ class ArenaRepository(
                 }
             }
         }
+        firestoreSync?.let { sync ->
+            tournamentDao.getConfigOnce()?.let { sync.upsertTournamentConfig(it) }
+            sync.clearTournamentMatches()
+            tournamentDao.getMatchesOnce().forEach { sync.upsertTournamentMatch(it) }
+        }
+        maybeAutoSync()
     }
 
     private suspend fun advanceTournamentMatch(
@@ -439,7 +845,6 @@ class ArenaRepository(
                 )
             }
         } else {
-            // Bracket 1v1 progression
             when (matchId) {
                 "tm_qf_1" -> {
                     val target = if (matches.any { it.id == "tm_sf_1" }) "tm_sf_1" else "tm_final"
@@ -487,6 +892,13 @@ class ArenaRepository(
         }
     }
 
+    private suspend fun maybeAutoSync() {
+        val cfg = storageService.cloudConfig.value
+        if (firestoreSync == null && cfg.autoSync && cfg.provider != CloudProvider.LOCAL && cfg.endpointUrl.isNotBlank()) {
+            runCatching { storageService.syncWithCloud(exportBackupJson()) }
+        }
+    }
+
     suspend fun exportBackupJson(): String {
         val payload = BackupPayload(
             fighters = fighterDao.getAllFightersOnce(),
@@ -513,5 +925,12 @@ class ArenaRepository(
             payload.tournamentConfig?.let { tournamentDao.upsertConfig(it) }
             if (payload.tournamentMatches.isNotEmpty()) tournamentDao.insertMatches(payload.tournamentMatches)
         }
+        firestoreSync?.pushFullSnapshot(
+            fighters = payload.fighters,
+            gyms = payload.gyms,
+            battles = payload.battles,
+            tournamentConfig = payload.tournamentConfig,
+            tournamentMatches = payload.tournamentMatches
+        )
     }
 }

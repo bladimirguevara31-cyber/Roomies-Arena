@@ -13,7 +13,7 @@ import androidx.room.RoomDatabase
         TournamentConfigEntity::class,
         TournamentMatchEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class ArenaDatabase : RoomDatabase() {
