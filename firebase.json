@@ -1,17 +1,19 @@
 {
-  "firestore": [
-    {
-      "database": "ai-studio-android-roomiesa-2c507339-2499-4a35-8645-7de19c8d8a85",
-      "rules": "firestore.rules"
-    }
-  ],
-  "emulators": {
-    "firestore": {
-      "host": "127.0.0.1",
-      "port": 8085
-    },
-    "ui": {
-      "enabled": false
-    }
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "hosting": {
+    "public": "public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
   }
 }
