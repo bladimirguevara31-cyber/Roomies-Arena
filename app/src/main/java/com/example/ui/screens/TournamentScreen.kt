@@ -1,7 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +22,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SportsBasketball
 import androidx.compose.material.icons.filled.Tune
@@ -32,13 +34,17 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,8 +52,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -57,23 +61,25 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.DomainUtils
 import com.example.data.FighterEntity
+import com.example.data.GroupTournamentLogic
 import com.example.data.TournamentConfigEntity
 import com.example.data.TournamentMatchEntity
+import com.example.ui.components.BroadcastSectionHeader
+import com.example.ui.components.CutBadgeShape
+import com.example.ui.components.CutCardShape
 import com.example.ui.components.EditorialStatTile
 import com.example.ui.components.FighterAvatar
-import com.example.ui.theme.ArenaBlack
+import com.example.ui.theme.AlertRedBright
 import com.example.ui.theme.ArenaBorder
 import com.example.ui.theme.ArenaSurface
 import com.example.ui.theme.ArenaSurfaceElevated
-import com.example.ui.theme.ArenaSurfaceHighest
 import com.example.ui.theme.CalleAccent
-import com.example.ui.theme.CobaltBlue
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.HpGreen
-import com.example.ui.theme.HpYellow
 import com.example.ui.theme.MontserratFont
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.RoomiesAccent
+import com.example.ui.theme.RoyalBlue
+import com.example.ui.theme.RoyalBlueBright
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -84,13 +90,25 @@ fun TournamentScreen(
     fighters: List<FighterEntity>,
     config: TournamentConfigEntity?,
     matches: List<TournamentMatchEntity>,
-    onSetupTournament: (format: String, roomiesIds: List<String>, calleIds: List<String>) -> Unit,
+    onSetupTournament: (format: String, roomiesIds: List<String>, calleIds: List<String>, tournamentName: String?, targetPlayerCount: Int?) -> Unit,
+    onSetupGroupTournament: (groups: Map<String, List<String>>, tournamentName: String?, targetPlayerCount: Int?) -> Unit,
+    onUpdateTournamentDetails: (tournamentName: String, targetPlayerCount: Int) -> Unit,
     onSendMatchToArena: (TournamentMatchEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activeFormat = config?.format ?: DomainUtils.FORMAT_KING_OF_COURT
+    val tournamentTitle = config?.tournamentName?.takeIf { it.isNotBlank() } ?: "Copa Roomies Arena"
+    val targetCount = config?.targetPlayerCount ?: 12
+    val isGroupsMode = activeFormat == DomainUtils.FORMAT_GROUPS_KNOCKOUT
     var showRosterSheet by remember { mutableStateOf(false) }
+    var showGroupBuilderSheet by remember { mutableStateOf(false) }
+    var showDetailsDialog by remember { mutableStateOf(false) }
 
+    val fightersById = remember(fighters) { fighters.associateBy { it.id } }
+    val groupStandings = remember(isGroupsMode, matches, fightersById) {
+        if (isGroupsMode) GroupTournamentLogic.computeAllGroupStandings(matches, fightersById)
+        else emptyMap()
+    }
     val scrollState = rememberScrollState()
 
     Box(
@@ -109,8 +127,8 @@ fun TournamentScreen(
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, ArenaBorder, RoundedCornerShape(16.dp)),
-                shape = RoundedCornerShape(16.dp),
+                    .border(1.5.dp, RoyalBlueBright.copy(alpha = 0.7f), CutCardShape),
+                shape = CutCardShape,
                 color = ArenaSurface
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -120,17 +138,17 @@ fun TournamentScreen(
                             .height(170.dp)
                     ) {
                         drawCircle(
-                            color = PureWhite.copy(alpha = 0.04f),
-                            radius = size.height * 0.55f,
+                            color = RoyalBlueBright.copy(alpha = 0.08f),
+                            radius = size.height * 0.58f,
                             center = center,
-                            style = Stroke(width = 1.2.dp.toPx())
+                            style = Stroke(width = 1.4.dp.toPx())
                         )
                     }
                     Text(
-                        text = "4 VS 4",
+                        text = if (isGroupsMode) "GRUPOS" else "4 VS 4",
                         fontFamily = MontserratFont,
                         fontWeight = FontWeight.Black,
-                        fontSize = 62.sp,
+                        fontSize = 58.sp,
                         color = PureWhite.copy(alpha = 0.04f),
                         modifier = Modifier.align(Alignment.Center)
                     )
@@ -140,71 +158,139 @@ fun TournamentScreen(
                             .fillMaxWidth()
                             .padding(16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = "TORNEO OFICIAL • DUELOS 1vs1",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ElectricCyan
-                        )
-
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceEvenly
+                            horizontalArrangement = Arrangement.Center
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.weight(1f)
+                            Spacer(modifier = Modifier.width(36.dp))
+                            Text(
+                                text = tournamentTitle.uppercase(),
+                                fontFamily = MontserratFont,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 18.sp,
+                                color = PureWhite,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            IconButton(
+                                onClick = { showDetailsDialog = true },
+                                modifier = Modifier.testTag("edit_tournament_details_button")
                             ) {
-                                Text(
-                                    text = "TEAM ROOMIES",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = RoomiesAccent,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = "${config?.roomiesWins ?: 0}",
-                                    fontFamily = MontserratFont,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 40.sp,
-                                    color = PureWhite
-                                )
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = CobaltBlue
-                            ) {
-                                Text(
-                                    text = if (config?.championTeam != null) "FINAL" else "SERIE",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = PureWhite,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
-                            }
-
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = "TEAM CALLE",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = CalleAccent,
-                                    textAlign = TextAlign.Center
-                                )
-                                Text(
-                                    text = "${config?.calleWins ?: 0}",
-                                    fontFamily = MontserratFont,
-                                    fontWeight = FontWeight.Black,
-                                    fontSize = 40.sp,
-                                    color = PureWhite
+                                Icon(
+                                    imageVector = Icons.Filled.Edit,
+                                    contentDescription = "Editar detalles del torneo",
+                                    tint = ElectricCyan,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
 
-                        // 3 Floating KPI Tiles
+                        Text(
+                            text = if (isGroupsMode) {
+                                "GRUPOS • TOP 2 → LLAVES • META: $targetCount JUG."
+                            } else {
+                                "DUELOS 1vs1 • META: $targetCount JUG."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ElectricCyan
+                        )
+
+                        if (isGroupsMode) {
+                            val participantCount = groupStandings.values.sumOf { it.size }
+                            val groupCount = groupStandings.size
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("JUGADORES", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                    Text(
+                                        text = "$participantCount/$targetCount",
+                                        fontFamily = MontserratFont,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 30.sp,
+                                        color = PureWhite
+                                    )
+                                }
+                                Surface(shape = CutBadgeShape, color = RoyalBlueBright) {
+                                    Text(
+                                        text = if (config?.championPlayerId != null) "FINAL" else "COPA",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = PureWhite,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("GRUPOS", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                                    Text(
+                                        text = "$groupCount",
+                                        fontFamily = MontserratFont,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 36.sp,
+                                        color = ElectricCyan
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = "TEAM ROOMIES",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = RoomiesAccent,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = "${config?.roomiesWins ?: 0}",
+                                        fontFamily = MontserratFont,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 40.sp,
+                                        color = PureWhite
+                                    )
+                                }
+
+                                Surface(shape = CutBadgeShape, color = RoyalBlueBright) {
+                                    Text(
+                                        text = if (config?.championTeam != null) "FINAL" else "SERIE",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = PureWhite,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                    )
+                                }
+
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text(
+                                        text = "TEAM CALLE",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = CalleAccent,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = "${config?.calleWins ?: 0}",
+                                        fontFamily = MontserratFont,
+                                        fontWeight = FontWeight.Black,
+                                        fontSize = 40.sp,
+                                        color = PureWhite
+                                    )
+                                }
+                            }
+                        }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -218,7 +304,11 @@ fun TournamentScreen(
                             )
                             EditorialStatTile(
                                 label = "FORMATO",
-                                value = if (activeFormat == DomainUtils.FORMAT_KING_OF_COURT) "REY" else "LLAVE",
+                                value = when (activeFormat) {
+                                    DomainUtils.FORMAT_GROUPS_KNOCKOUT -> "GRUPOS"
+                                    DomainUtils.FORMAT_KING_OF_COURT -> "REY"
+                                    else -> "LLAVE"
+                                },
                                 isCenterDark = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -230,45 +320,48 @@ fun TournamentScreen(
                             )
                         }
 
-                    config?.championTeam?.let { champTeam ->
-                        val champFighter = fighters.find { it.id == config.championPlayerId }
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, HpYellow, RoundedCornerShape(10.dp)),
-                            shape = RoundedCornerShape(10.dp),
-                            color = HpYellow.copy(alpha = 0.18f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center
+                        config?.championTeam?.let { champTeam ->
+                            val champFighter = fightersById[config.championPlayerId]
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.5.dp, ElectricCyan, CutBadgeShape),
+                                shape = CutBadgeShape,
+                                color = RoyalBlue.copy(alpha = 0.28f)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Filled.EmojiEvents,
-                                    contentDescription = null,
-                                    tint = HpYellow
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "CAMPEÓN: $champTeam" +
-                                        (champFighter?.let { " • MVP: ${it.name}" } ?: ""),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = HpYellow
-                                )
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.EmojiEvents,
+                                        contentDescription = null,
+                                        tint = ElectricCyan
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = if (isGroupsMode && champFighter != null) {
+                                            "CAMPEÓN: ${champFighter.name} (${champFighter.team})"
+                                        } else {
+                                            "CAMPEÓN: $champTeam" + (champFighter?.let { " • MVP: ${it.name}" } ?: "")
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = PureWhite
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-            }
 
-            // 2. FORMAT SWITCHER & ROSTER CONFIG
+            // 2. FORMAT SWITCHER & CONFIG
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .border(1.dp, ArenaBorder, RoundedCornerShape(14.dp)),
-                shape = RoundedCornerShape(14.dp),
+                    .border(1.dp, ArenaBorder, CutCardShape),
+                shape = CutCardShape,
                 color = ArenaSurface
             ) {
                 Column(
@@ -276,7 +369,7 @@ fun TournamentScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "FORMATO DE AVANCE",
+                        text = "FORMATO DE TORNEO",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
@@ -285,31 +378,32 @@ fun TournamentScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         val isKotc = activeFormat == DomainUtils.FORMAT_KING_OF_COURT
+                        val isBracket = activeFormat == DomainUtils.FORMAT_BRACKET_1V1
                         FormatCardButton(
-                            title = "Rey de la Cancha",
-                            subtitle = "Ganador sigue hasta eliminar 4",
+                            title = "Rey de Cancha",
+                            subtitle = "4v4 • Ganador sigue",
                             selected = isKotc,
                             onClick = {
                                 val rIds = DomainUtils.parseIdList(config?.roomiesRosterIds ?: "")
                                     .ifEmpty { defaultRoster(fighters, DomainUtils.TEAM_ROOMIES) }
                                 val cIds = DomainUtils.parseIdList(config?.calleRosterIds ?: "")
                                     .ifEmpty { defaultRoster(fighters, DomainUtils.TEAM_CALLE) }
-                                onSetupTournament(DomainUtils.FORMAT_KING_OF_COURT, rIds, cIds)
+                                onSetupTournament(DomainUtils.FORMAT_KING_OF_COURT, rIds, cIds, tournamentTitle, targetCount)
                             },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("format_king_of_court")
                         )
                         FormatCardButton(
-                            title = "Llaves Directas 1v1",
-                            subtitle = "Cuartos, Semifinal y Final",
-                            selected = !isKotc,
+                            title = "Llaves 4v4",
+                            subtitle = "Eliminación directa",
+                            selected = isBracket,
                             onClick = {
                                 val rIds = DomainUtils.parseIdList(config?.roomiesRosterIds ?: "")
                                     .ifEmpty { defaultRoster(fighters, DomainUtils.TEAM_ROOMIES) }
                                 val cIds = DomainUtils.parseIdList(config?.calleRosterIds ?: "")
                                     .ifEmpty { defaultRoster(fighters, DomainUtils.TEAM_CALLE) }
-                                onSetupTournament(DomainUtils.FORMAT_BRACKET_1V1, rIds, cIds)
+                                onSetupTournament(DomainUtils.FORMAT_BRACKET_1V1, rIds, cIds, tournamentTitle, targetCount)
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -317,37 +411,56 @@ fun TournamentScreen(
                         )
                     }
 
-                    OutlinedButton(
-                        onClick = { showRosterSheet = true },
+                    // Prominent New Format: Grupos + Eliminatoria (4+, Estándar 12 = 4×3)
+                    FormatCardButton(
+                        title = "Grupos + Eliminatoria (4+ / Estándar 12)",
+                        subtitle = "4 grupos de 3 jugadores • Clasifican los 2 mejores a Cuartos, Semifinal y Final",
+                        selected = isGroupsMode,
+                        onClick = { showGroupBuilderSheet = true },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("configure_rosters_button"),
-                        shape = RoundedCornerShape(10.dp)
+                            .testTag("format_groups_knockout")
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Tune,
-                            contentDescription = null,
-                            tint = ElectricCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (matches.isEmpty()) "Armar Equipos (4v4) e Iniciar Torneo" else "Reconfigurar Quintetos / Reiniciar Llave",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = ElectricCyan
-                        )
+                        OutlinedButton(
+                            onClick = {
+                                if (isGroupsMode) showGroupBuilderSheet = true else showRosterSheet = true
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("configure_rosters_button"),
+                            border = BorderStroke(1.dp, RoyalBlueBright.copy(alpha = 0.7f)),
+                            shape = CutBadgeShape
+                        ) {
+                            Icon(
+                                imageVector = if (isGroupsMode) Icons.Filled.Groups else Icons.Filled.Tune,
+                                contentDescription = null,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isGroupsMode) "Organizar Grupos" else "Armar 4 vs 4",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = ElectricCyan
+                            )
+                        }
                     }
                 }
             }
 
-            // 3. ACTIVE MATCHES / BRACKET LIST
+            // 3. CONTENT: GROUP STANDINGS + FIXTURES + BRACKET OR CLASSIC MATCHES
             if (matches.isEmpty()) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, ArenaBorder, RoundedCornerShape(14.dp)),
-                    shape = RoundedCornerShape(14.dp),
+                        .border(1.dp, ArenaBorder, CutCardShape),
+                    shape = CutCardShape,
                     color = ArenaSurface
                 ) {
                     Column(
@@ -358,7 +471,7 @@ fun TournamentScreen(
                         Icon(
                             imageVector = Icons.Filled.SportsBasketball,
                             contentDescription = null,
-                            tint = HpGreen,
+                            tint = RoyalBlueBright,
                             modifier = Modifier.size(36.dp)
                         )
                         Text(
@@ -368,41 +481,101 @@ fun TournamentScreen(
                             color = TextPrimary
                         )
                         Text(
-                            text = "Selecciona hasta 4 combatientes por bando y genera automáticamente los cruces 1vs1.",
+                            text = "Elige Grupos + Eliminatoria (desde 4 jugadores, estándar 12 en 4×3) o un cruce clásico 4 vs. 4.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary,
                             textAlign = TextAlign.Center
                         )
-                        Button(
-                            onClick = {
-                                val rIds = defaultRoster(fighters, DomainUtils.TEAM_ROOMIES)
-                                val cIds = defaultRoster(fighters, DomainUtils.TEAM_CALLE)
-                                onSetupTournament(activeFormat, rIds, cIds)
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = HpGreen,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.testTag("quick_start_tournament_button")
-                        ) {
-                            Text("Generar Cruces Rápidos", style = MaterialTheme.typography.labelLarge)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { showGroupBuilderSheet = true },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = RoyalBlueBright,
+                                    contentColor = PureWhite
+                                ),
+                                shape = CutBadgeShape,
+                                modifier = Modifier.testTag("start_groups_tournament_button")
+                            ) {
+                                Text("Torneo Grupos", style = MaterialTheme.typography.labelLarge)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val rIds = defaultRoster(fighters, DomainUtils.TEAM_ROOMIES)
+                                    val cIds = defaultRoster(fighters, DomainUtils.TEAM_CALLE)
+                                    onSetupTournament(DomainUtils.FORMAT_KING_OF_COURT, rIds, cIds, tournamentTitle, rIds.size + cIds.size)
+                                },
+                                shape = CutBadgeShape,
+                                modifier = Modifier.testTag("quick_start_tournament_button")
+                            ) {
+                                Text("Rápido 4v4", style = MaterialTheme.typography.labelLarge, color = PureWhite)
+                            }
                         }
                     }
                 }
-            } else {
-                Text(
-                    text = "CRUCES DEL TORNEO",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
+            } else if (isGroupsMode) {
+                BroadcastSectionHeader(title = "TABLA DE POSICIONES", tag = "TOP 2 CLASIFICAN")
+                GroupStandingsSection(
+                    standingsByGroup = groupStandings,
+                    matches = matches,
+                    fightersById = fightersById
                 )
+
+                val groupMatches = matches.filter { GroupTournamentLogic.parseGroupLetter(it.roundName) != null }
+                val qfMatches = matches.filter { it.id.startsWith("tm_gqf_") }
+                val sfMatches = matches.filter { it.id.startsWith("tm_gsf_") }
+                val finalMatches = matches.filter { it.id == "tm_gfinal" }
+
+                if (groupMatches.isNotEmpty()) {
+                    BroadcastSectionHeader(title = "FASE DE GRUPOS", tag = "${groupMatches.count { it.isCompleted }}/${groupMatches.size}")
+                    groupMatches.forEach { match ->
+                        TournamentMatchCard(
+                            match = match,
+                            player1 = fightersById[match.player1Id],
+                            player2 = fightersById[match.player2Id],
+                            onSendToArena = { onSendMatchToArena(match) }
+                        )
+                    }
+                }
+                if (qfMatches.isNotEmpty()) {
+                    BroadcastSectionHeader(title = "CUARTOS DE FINAL", tag = "8 → 4", accent = RoyalBlueBright)
+                    qfMatches.forEach { match ->
+                        TournamentMatchCard(
+                            match = match,
+                            player1 = fightersById[match.player1Id],
+                            player2 = fightersById[match.player2Id],
+                            onSendToArena = { onSendMatchToArena(match) }
+                        )
+                    }
+                }
+                if (sfMatches.isNotEmpty()) {
+                    BroadcastSectionHeader(title = "SEMIFINALES", tag = "4 → 2", accent = ElectricCyan)
+                    sfMatches.forEach { match ->
+                        TournamentMatchCard(
+                            match = match,
+                            player1 = fightersById[match.player1Id],
+                            player2 = fightersById[match.player2Id],
+                            onSendToArena = { onSendMatchToArena(match) }
+                        )
+                    }
+                }
+                if (finalMatches.isNotEmpty()) {
+                    BroadcastSectionHeader(title = "GRAN FINAL", tag = "CAMPEÓN", accent = AlertRedBright)
+                    finalMatches.forEach { match ->
+                        TournamentMatchCard(
+                            match = match,
+                            player1 = fightersById[match.player1Id],
+                            player2 = fightersById[match.player2Id],
+                            onSendToArena = { onSendMatchToArena(match) }
+                        )
+                    }
+                }
+            } else {
+                BroadcastSectionHeader(title = "CRUCES DEL TORNEO", tag = "1VS1")
                 matches.forEach { match ->
-                    val p1 = fighters.find { it.id == match.player1Id }
-                    val p2 = fighters.find { it.id == match.player2Id }
                     TournamentMatchCard(
                         match = match,
-                        player1 = p1,
-                        player2 = p2,
+                        player1 = fightersById[match.player1Id],
+                        player2 = fightersById[match.player2Id],
                         onSendToArena = { onSendMatchToArena(match) }
                     )
                 }
@@ -415,13 +588,39 @@ fun TournamentScreen(
     if (showRosterSheet) {
         RosterBuilderSheet(
             fighters = fighters,
-            initialFormat = activeFormat,
+            initialFormat = if (isGroupsMode) DomainUtils.FORMAT_KING_OF_COURT else activeFormat,
+            initialTournamentName = tournamentTitle,
             initialRoomies = DomainUtils.parseIdList(config?.roomiesRosterIds ?: ""),
             initialCalle = DomainUtils.parseIdList(config?.calleRosterIds ?: ""),
             onDismiss = { showRosterSheet = false },
-            onConfirm = { fmt, rIds, cIds ->
-                onSetupTournament(fmt, rIds, cIds)
+            onConfirm = { fmt, rIds, cIds, name, totalCount ->
+                onSetupTournament(fmt, rIds, cIds, name, totalCount)
                 showRosterSheet = false
+            }
+        )
+    }
+
+    if (showGroupBuilderSheet) {
+        GroupTournamentBuilderSheet(
+            fighters = fighters,
+            initialTournamentName = tournamentTitle,
+            initialTargetCount = targetCount,
+            onDismiss = { showGroupBuilderSheet = false },
+            onConfirm = { groupedMap, name, chosenTarget ->
+                onSetupGroupTournament(groupedMap, name, chosenTarget)
+                showGroupBuilderSheet = false
+            }
+        )
+    }
+
+    if (showDetailsDialog) {
+        TournamentDetailsDialog(
+            currentName = tournamentTitle,
+            currentTargetCount = targetCount,
+            onDismiss = { showDetailsDialog = false },
+            onSave = { newName, newCount ->
+                onUpdateTournamentDetails(newName, newCount)
+                showDetailsDialog = false
             }
         )
     }
@@ -443,27 +642,27 @@ private fun FormatCardButton(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(CutBadgeShape)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
-                color = if (selected) HpGreen else ArenaBorder,
-                shape = RoundedCornerShape(10.dp)
+                color = if (selected) RoyalBlueBright else ArenaBorder,
+                shape = CutBadgeShape
             )
             .clickable(onClick = onClick),
-        color = if (selected) HpGreen.copy(alpha = 0.14f) else ArenaSurfaceElevated,
-        shape = RoundedCornerShape(10.dp)
+        color = if (selected) RoyalBlue.copy(alpha = 0.25f) else ArenaSurfaceElevated,
+        shape = CutBadgeShape
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected) HpGreen else TextPrimary
+                color = if (selected) PureWhite else TextPrimary
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
+                color = if (selected) ElectricCyan else TextSecondary
             )
         }
     }
@@ -482,10 +681,10 @@ private fun TournamentMatchCard(
             .fillMaxWidth()
             .border(
                 1.dp,
-                if (match.isCompleted) ArenaBorder else ElectricCyan.copy(alpha = 0.55f),
-                RoundedCornerShape(14.dp)
+                if (match.isCompleted) ArenaBorder else RoyalBlueBright.copy(alpha = 0.65f),
+                CutCardShape
             ),
-        shape = RoundedCornerShape(14.dp),
+        shape = CutCardShape,
         color = ArenaSurface
     ) {
         Column(
@@ -503,26 +702,20 @@ private fun TournamentMatchCard(
                     color = ElectricCyan
                 )
                 if (match.isCompleted) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = HpYellow.copy(alpha = 0.2f)
-                    ) {
+                    Surface(shape = RoundedCornerShape(4.dp), color = RoyalBlue.copy(alpha = 0.28f)) {
                         Text(
-                            text = "FINALIZADO • ${match.scoreSummary ?: ""}",
+                            text = "FINAL • ${match.scoreSummary ?: ""}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = HpYellow,
+                            color = PureWhite,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                 } else if (canFight) {
-                    Surface(
-                        shape = RoundedCornerShape(4.dp),
-                        color = HpGreen.copy(alpha = 0.18f)
-                    ) {
+                    Surface(shape = RoundedCornerShape(4.dp), color = RoyalBlueBright.copy(alpha = 0.22f)) {
                         Text(
-                            text = "EN ESPERA",
+                            text = "LISTO",
                             style = MaterialTheme.typography.labelSmall,
-                            color = HpGreen,
+                            color = ElectricCyan,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
@@ -540,7 +733,6 @@ private fun TournamentMatchCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Slot 1
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
@@ -552,7 +744,7 @@ private fun TournamentMatchCard(
                             text = player1?.name ?: "Por definir",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = if (match.winnerId == player1?.id && player1 != null) FontWeight.Black else FontWeight.SemiBold,
-                            color = if (match.winnerId == player1?.id && player1 != null) HpGreen else TextPrimary,
+                            color = if (match.winnerId == player1?.id && player1 != null) ElectricCyan else TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -568,11 +760,10 @@ private fun TournamentMatchCard(
                 Text(
                     text = "VS",
                     style = MaterialTheme.typography.labelLarge,
-                    color = TextMuted,
+                    color = AlertRedBright,
                     modifier = Modifier.padding(horizontal = 8.dp)
                 )
 
-                // Slot 2
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.End,
@@ -583,7 +774,7 @@ private fun TournamentMatchCard(
                             text = player2?.name ?: "Por definir",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = if (match.winnerId == player2?.id && player2 != null) FontWeight.Black else FontWeight.SemiBold,
-                            color = if (match.winnerId == player2?.id && player2 != null) HpGreen else TextPrimary,
+                            color = if (match.winnerId == player2?.id && player2 != null) ElectricCyan else TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             textAlign = TextAlign.End
@@ -608,10 +799,10 @@ private fun TournamentMatchCard(
                         .height(48.dp)
                         .testTag("send_to_arena_${match.id}"),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = HpGreen,
-                        contentColor = Color.White
+                        containerColor = RoyalBlueBright,
+                        contentColor = PureWhite
                     ),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = CutBadgeShape
                 ) {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
@@ -631,11 +822,14 @@ private fun TournamentMatchCard(
 private fun RosterBuilderSheet(
     fighters: List<FighterEntity>,
     initialFormat: String,
+    initialTournamentName: String,
     initialRoomies: List<String>,
     initialCalle: List<String>,
     onDismiss: () -> Unit,
-    onConfirm: (String, List<String>, List<String>) -> Unit
+    onConfirm: (String, List<String>, List<String>, String, Int) -> Unit
 ) {
+    var tournamentName by remember { mutableStateOf(initialTournamentName.ifBlank { "Copa Roomies Arena" }) }
+    var perTeamLimit by remember { mutableIntStateOf(4) }
     val selectedRoomies = remember {
         mutableStateListOf<String>().apply {
             addAll(initialRoomies.filter { id -> fighters.any { it.id == id } }.take(4))
@@ -646,7 +840,7 @@ private fun RosterBuilderSheet(
             addAll(initialCalle.filter { id -> fighters.any { it.id == id } }.take(4))
         }
     }
-    var format by remember { mutableStateOf(initialFormat) }
+    val format by remember { mutableStateOf(initialFormat) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -660,14 +854,55 @@ private fun RosterBuilderSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "ARMAR EQUIPOS 4 VS. 4",
+                text = "CONFIGURAR TORNEO ${perTeamLimit} VS. ${perTeamLimit}",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Black,
-                color = TextPrimary
+                color = PureWhite
+            )
+
+            OutlinedTextField(
+                value = tournamentName,
+                onValueChange = { if (it.length <= 80) tournamentName = it },
+                label = { Text("Nombre del torneo") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = RoyalBlueBright,
+                    unfocusedBorderColor = ArenaBorder,
+                    focusedTextColor = PureWhite,
+                    unfocusedTextColor = PureWhite,
+                    focusedLabelColor = ElectricCyan,
+                    unfocusedLabelColor = TextSecondary
+                )
             )
 
             Text(
-                text = "TEAM ROOMIES (${selectedRoomies.size}/4)",
+                text = "JUGADORES POR EQUIPO",
+                style = MaterialTheme.typography.labelSmall,
+                color = ElectricCyan
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 2, 3, 4).forEach { count ->
+                    FilterChip(
+                        selected = perTeamLimit == count,
+                        onClick = {
+                            perTeamLimit = count
+                            while (selectedRoomies.size > count) selectedRoomies.removeAt(selectedRoomies.lastIndex)
+                            while (selectedCalle.size > count) selectedCalle.removeAt(selectedCalle.lastIndex)
+                        },
+                        label = { Text("${count}v$count (${count * 2})") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = RoyalBlueBright,
+                            selectedLabelColor = PureWhite,
+                            containerColor = ArenaSurfaceElevated,
+                            labelColor = TextSecondary
+                        )
+                    )
+                }
+            }
+
+            Text(
+                text = "TEAM ROOMIES (${selectedRoomies.size}/$perTeamLimit)",
                 style = MaterialTheme.typography.labelLarge,
                 color = RoomiesAccent
             )
@@ -683,12 +918,12 @@ private fun RosterBuilderSheet(
                         enabled = !inCalle,
                         onClick = {
                             if (inRoomies) selectedRoomies.remove(fighter.id)
-                            else if (selectedRoomies.size < 4) selectedRoomies.add(fighter.id)
+                            else if (selectedRoomies.size < perTeamLimit) selectedRoomies.add(fighter.id)
                         },
                         label = { Text("${fighter.name} (L${fighter.level})") },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = RoomiesAccent.copy(alpha = 0.2f),
-                            selectedLabelColor = RoomiesAccent,
+                            selectedContainerColor = RoomiesAccent.copy(alpha = 0.25f),
+                            selectedLabelColor = PureWhite,
                             containerColor = ArenaSurfaceElevated,
                             labelColor = TextSecondary
                         )
@@ -697,7 +932,7 @@ private fun RosterBuilderSheet(
             }
 
             Text(
-                text = "TEAM CALLE (${selectedCalle.size}/4)",
+                text = "TEAM CALLE (${selectedCalle.size}/$perTeamLimit)",
                 style = MaterialTheme.typography.labelLarge,
                 color = CalleAccent
             )
@@ -713,12 +948,12 @@ private fun RosterBuilderSheet(
                         enabled = !inRoomies,
                         onClick = {
                             if (inCalle) selectedCalle.remove(fighter.id)
-                            else if (selectedCalle.size < 4) selectedCalle.add(fighter.id)
+                            else if (selectedCalle.size < perTeamLimit) selectedCalle.add(fighter.id)
                         },
                         label = { Text("${fighter.name} (L${fighter.level})") },
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = CalleAccent.copy(alpha = 0.2f),
-                            selectedLabelColor = CalleAccent,
+                            selectedContainerColor = CalleAccent.copy(alpha = 0.25f),
+                            selectedLabelColor = PureWhite,
                             containerColor = ArenaSurfaceElevated,
                             labelColor = TextSecondary
                         )
@@ -727,13 +962,16 @@ private fun RosterBuilderSheet(
             }
 
             Button(
-                onClick = { onConfirm(format, selectedRoomies.toList(), selectedCalle.toList()) },
+                onClick = {
+                    val cleanName = tournamentName.trim().ifEmpty { "Copa Roomies Arena" }
+                    onConfirm(format, selectedRoomies.toList(), selectedCalle.toList(), cleanName, perTeamLimit * 2)
+                },
                 enabled = selectedRoomies.isNotEmpty() && selectedCalle.isNotEmpty(),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = HpGreen, contentColor = Color.White),
-                shape = RoundedCornerShape(12.dp)
+                colors = ButtonDefaults.buttonColors(containerColor = RoyalBlueBright, contentColor = PureWhite),
+                shape = CutBadgeShape
             ) {
                 Text("CONFIRMAR Y GENERAR LLAVES", style = MaterialTheme.typography.labelLarge)
             }

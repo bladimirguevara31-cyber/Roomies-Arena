@@ -30,6 +30,9 @@ interface FighterDao {
     @Update
     suspend fun updateFighter(fighter: FighterEntity)
 
+    @Query("DELETE FROM fighters WHERE id = :id")
+    suspend fun deleteFighterById(id: String)
+
     @Query("DELETE FROM fighters")
     suspend fun deleteAll()
 }

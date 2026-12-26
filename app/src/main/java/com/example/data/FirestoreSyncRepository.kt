@@ -200,6 +200,23 @@ class FirestoreSyncRepository(
         }
     }
 
+    suspend fun deleteFighter(fighterId: String): Result<Unit> {
+        var docPath = "users/unauthenticated/fighters/$fighterId"
+        return try {
+            val uid = requireUserId()
+            val docId = sanitizeDocId(fighterId, "fighter")
+            val docRef = userDoc(uid).collection("fighters").document(docId)
+            docPath = docRef.path
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
     suspend fun upsertGym(entity: GymEntity, isUpdate: Boolean = false): Result<Unit> {
         var docPath = "users/unauthenticated/gyms/${entity.id}"
         return try {

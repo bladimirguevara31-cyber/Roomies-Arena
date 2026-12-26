@@ -24,16 +24,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.MilitaryTech
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -105,12 +111,14 @@ fun RankingScreen(
     onSelectSubTab: (RankingSubTab) -> Unit,
     selectedPokedexFighterId: String?,
     onSelectFighterForPokedex: (String?) -> Unit,
+    onDeleteFighter: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedMode by remember { mutableStateOf("Todas") }
     var selectedTeam by remember { mutableStateOf("Todos") }
     var selectedGymId by remember { mutableStateOf("Todas") }
     var selectedPeriod by remember { mutableStateOf("Todo") }
+    var fighterPendingDelete by remember { mutableStateOf<FighterEntity?>(null) }
 
     val availableTeams = remember(fighters) {
         listOf("Todos") + fighters.map { it.team }.distinct()
@@ -328,8 +336,9 @@ fun RankingScreen(
                         ) {
                             Text("#", style = MaterialTheme.typography.labelSmall, color = TextMuted, modifier = Modifier.width(30.dp))
                             Text("COMBATIENTE", style = MaterialTheme.typography.labelSmall, color = TextMuted, modifier = Modifier.weight(1f))
-                            Text("V-D / %", style = MaterialTheme.typography.labelSmall, color = TextMuted, modifier = Modifier.width(68.dp))
-                            Text("PTS / XP", style = MaterialTheme.typography.labelSmall, color = TextMuted, modifier = Modifier.width(68.dp))
+                            Text("V-D", style = MaterialTheme.typography.labelSmall, color = TextMuted, modifier = Modifier.width(48.dp))
+                            Text("PTS", style = MaterialTheme.typography.labelSmall, color = TextMuted, modifier = Modifier.width(52.dp))
+                            Spacer(modifier = Modifier.width(40.dp))
                         }
                     }
                 }
@@ -397,14 +406,25 @@ fun RankingScreen(
                                     maxLines = 1
                                 )
                             }
-                            Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(68.dp)) {
+                            Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(48.dp)) {
                                 Text("${row.wins}-${row.losses}", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                                 Text("${row.winPct}%", style = MaterialTheme.typography.labelSmall, color = HpHealthyGreen)
                             }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(64.dp)) {
-                                Text("${row.totalPts} PTS", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
-                                Text("${fighter.xp} XP", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Column(horizontalAlignment = Alignment.End, modifier = Modifier.width(52.dp)) {
+                                Text("${row.totalPts}", style = MaterialTheme.typography.labelLarge, color = ElectricCyan)
+                                Text("${fighter.xp} XP", style = MaterialTheme.typography.labelSmall, color = TextSecondary, maxLines = 1)
+                            }
+                            IconButton(
+                                onClick = { fighterPendingDelete = fighter },
+                                modifier = Modifier.testTag("delete_fighter_row_${fighter.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.DeleteOutline,
+                                    contentDescription = "Eliminar a ${fighter.name}",
+                                    tint = AlertRedBright.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }
@@ -612,9 +632,74 @@ fun RankingScreen(
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { fighterPendingDelete = selectedFighter },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("delete_fighter_pokedex_button"),
+                    shape = CutBadgeShape,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertRedBright),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, AlertRedBright.copy(alpha = 0.7f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DeleteOutline,
+                        contentDescription = null,
+                        tint = AlertRedBright,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("ELIMINAR JUGADOR", style = MaterialTheme.typography.labelLarge, color = AlertRedBright)
+                }
                 Spacer(modifier = Modifier.height(20.dp))
             }
         }
+    }
+
+    fighterPendingDelete?.let { target ->
+        AlertDialog(
+            onDismissRequest = { fighterPendingDelete = null },
+            containerColor = ArenaSurface,
+            title = {
+                Text(
+                    text = "Eliminar jugador",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Black,
+                    color = PureWhite
+                )
+            },
+            text = {
+                Text(
+                    text = "¿Seguro que deseas eliminar a ${target.name} (${target.team})? Se borrará del ranking local y de Firebase.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        fighterPendingDelete = null
+                        if (selectedPokedexFighterId == target.id) {
+                            onSelectFighterForPokedex(null)
+                        }
+                        onDeleteFighter(target.id)
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AlertRedBright,
+                        contentColor = PureWhite
+                    ),
+                    modifier = Modifier.testTag("confirm_delete_fighter_button")
+                ) {
+                    Text("Eliminar", style = MaterialTheme.typography.labelLarge)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { fighterPendingDelete = null }) {
+                    Text("Cancelar", color = TextSecondary)
+                }
+            }
+        )
     }
 }
 

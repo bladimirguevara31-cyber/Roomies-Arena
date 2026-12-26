@@ -122,6 +122,8 @@
       "type": "object",
       "properties": {
         "format": { "type": "string", "description": "Tournament format key (1-40 chars)." },
+        "tournamentName": { "type": "string", "description": "Optional custom tournament display name (<= 80 chars)." },
+        "targetPlayerCount": { "type": "integer", "description": "Optional target player count for the tournament (2-32)." },
         "roomiesRosterIds": { "type": "array", "description": "Roomies roster fighter IDs (<= 16)." },
         "calleRosterIds": { "type": "array", "description": "Calle roster fighter IDs (<= 16)." },
         "roomiesWins": { "type": "integer", "description": "Roomies win count (>= 0)." },

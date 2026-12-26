@@ -431,6 +431,13 @@ class ArenaRepository(
         return fighter
     }
 
+    suspend fun deleteFighter(fighterId: String): Result<Unit> {
+        fighterDao.deleteFighterById(fighterId)
+        val cloudResult = firestoreSync?.deleteFighter(fighterId) ?: Result.success(Unit)
+        maybeAutoSync()
+        return cloudResult
+    }
+
     suspend fun createGym(name: String, badgeName: String, badgeCode: String, accentHex: Long): GymEntity {
         val gym = GymEntity(
             id = "gym_${UUID.randomUUID()}",
@@ -551,11 +558,18 @@ class ArenaRepository(
             )
 
             if (tournamentMatchId != null) {
+                val winnerScore = maxOf(p1Total, p2Total)
+                val loserScore = minOf(p1Total, p2Total)
+                val summary = if (winnerScore > 0 || loserScore > 0) {
+                    "$winnerScore-$loserScore"
+                } else {
+                    "$hpLimit-${(hpLimit - winnerRemainingHp).coerceAtLeast(0)}"
+                }
                 advanceTournamentMatch(
                     matchId = tournamentMatchId,
                     winner = updatedWinner,
                     loserId = updatedLoser.id,
-                    scoreSummary = "$hpLimit-${(hpLimit - winnerRemainingHp).coerceAtLeast(0)}"
+                    scoreSummary = summary
                 )
             }
 
@@ -693,12 +707,22 @@ class ArenaRepository(
     suspend fun saveTournamentSetup(
         format: String,
         roomiesRosterIds: List<String>,
-        calleRosterIds: List<String>
+        calleRosterIds: List<String>,
+        tournamentName: String? = null,
+        targetPlayerCount: Int? = null
     ) {
         db.withTransaction {
+            val prev = tournamentDao.getConfigOnce()
+            val resolvedName = tournamentName?.trim()?.take(80)?.takeIf { it.isNotEmpty() }
+                ?: prev?.tournamentName?.takeIf { it.isNotBlank() }
+                ?: "Copa Roomies Arena"
+            val resolvedCount = (targetPlayerCount ?: (roomiesRosterIds.size + calleRosterIds.size))
+                .coerceIn(2, 32)
             val cfg = TournamentConfigEntity(
                 id = 1,
                 format = format,
+                tournamentName = resolvedName,
+                targetPlayerCount = resolvedCount,
                 roomiesRosterIds = roomiesRosterIds.joinToString(","),
                 calleRosterIds = calleRosterIds.joinToString(","),
                 roomiesWins = 0,
@@ -782,6 +806,68 @@ class ArenaRepository(
         maybeAutoSync()
     }
 
+    suspend fun saveGroupTournamentSetup(
+        groups: Map<String, List<String>>,
+        tournamentName: String? = null,
+        targetPlayerCount: Int? = null
+    ) {
+        val orderedGroups = GroupTournamentLogic.GROUP_LETTERS.mapNotNull { letter ->
+            val list = groups[letter].orEmpty().distinct()
+            if (list.isNotEmpty()) letter to list else null
+        }.toMap()
+        val allPlayerIds = orderedGroups.values.flatten().distinct()
+        if (allPlayerIds.size < 4) return
+
+        val firstHalf = allPlayerIds.take(16)
+        val secondHalf = allPlayerIds.drop(16).take(16)
+        val fixturesAndBracket = GroupTournamentLogic.buildFixturesAndBracket(orderedGroups)
+
+        db.withTransaction {
+            val prev = tournamentDao.getConfigOnce()
+            val resolvedName = tournamentName?.trim()?.take(80)?.takeIf { it.isNotEmpty() }
+                ?: prev?.tournamentName?.takeIf { it.isNotBlank() }
+                ?: "Copa Roomies Arena"
+            val resolvedCount = (targetPlayerCount ?: allPlayerIds.size).coerceIn(4, 32)
+            val cfg = TournamentConfigEntity(
+                id = 1,
+                format = DomainUtils.FORMAT_GROUPS_KNOCKOUT,
+                tournamentName = resolvedName,
+                targetPlayerCount = resolvedCount,
+                roomiesRosterIds = firstHalf.joinToString(","),
+                calleRosterIds = secondHalf.joinToString(","),
+                roomiesWins = 0,
+                calleWins = 0,
+                championTeam = null,
+                championPlayerId = null
+            )
+            tournamentDao.upsertConfig(cfg)
+            tournamentDao.clearMatches()
+            tournamentDao.insertMatches(fixturesAndBracket)
+        }
+        firestoreSync?.let { sync ->
+            tournamentDao.getConfigOnce()?.let { sync.upsertTournamentConfig(it) }
+            sync.clearTournamentMatches()
+            tournamentDao.getMatchesOnce().forEach { sync.upsertTournamentMatch(it) }
+        }
+        maybeAutoSync()
+    }
+
+    suspend fun updateTournamentDetails(tournamentName: String, targetPlayerCount: Int) {
+        val cleanName = tournamentName.trim().take(80).ifEmpty { "Copa Roomies Arena" }
+        val cleanCount = targetPlayerCount.coerceIn(2, 32)
+        val updated = db.withTransaction {
+            val current = tournamentDao.getConfigOnce() ?: TournamentConfigEntity(id = 1)
+            val next = current.copy(
+                tournamentName = cleanName,
+                targetPlayerCount = cleanCount
+            )
+            tournamentDao.upsertConfig(next)
+            next
+        }
+        firestoreSync?.upsertTournamentConfig(updated)
+        maybeAutoSync()
+    }
+
     private suspend fun advanceTournamentMatch(
         matchId: String,
         winner: FighterEntity,
@@ -844,6 +930,88 @@ class ArenaRepository(
                     )
                 )
             }
+        } else if (config.format == DomainUtils.FORMAT_GROUPS_KNOCKOUT) {
+            val fightersById = fighterDao.getAllFightersOnce().associateBy { it.id }
+            val hasQuarterfinals = matches.any { it.id == "tm_gqf_1" }
+
+            suspend fun patchMatchSlot(targetId: String, p1: String? = null, p2: String? = null) {
+                val idx = matches.indexOfFirst { it.id == targetId }
+                if (idx == -1) return
+                val current = matches[idx]
+                val updated = current.copy(
+                    player1Id = p1 ?: current.player1Id,
+                    player2Id = p2 ?: current.player2Id
+                )
+                if (updated != current) {
+                    tournamentDao.insertMatch(updated)
+                    matches[idx] = updated
+                }
+            }
+
+            // If this was a group stage match, check if its group finished and auto-seed top 2
+            val finishedGroupLetter = GroupTournamentLogic.parseGroupLetter(completedMatch.roundName)
+            if (finishedGroupLetter != null) {
+                val thisGroupMatches = matches.filter {
+                    GroupTournamentLogic.parseGroupLetter(it.roundName) == finishedGroupLetter
+                }
+                if (thisGroupMatches.isNotEmpty() && thisGroupMatches.all { it.isCompleted }) {
+                    val standings = GroupTournamentLogic.computeAllGroupStandings(matches, fightersById)
+                    val groupRows = standings[finishedGroupLetter].orEmpty()
+                    val firstSeed = groupRows.getOrNull(0)?.playerId
+                    val secondSeed = groupRows.getOrNull(1)?.playerId
+                    if (hasQuarterfinals) {
+                        when (finishedGroupLetter) {
+                            "A" -> {
+                                patchMatchSlot("tm_gqf_1", p1 = firstSeed)
+                                patchMatchSlot("tm_gqf_3", p2 = secondSeed)
+                            }
+                            "B" -> {
+                                patchMatchSlot("tm_gqf_3", p1 = firstSeed)
+                                patchMatchSlot("tm_gqf_1", p2 = secondSeed)
+                            }
+                            "C" -> {
+                                patchMatchSlot("tm_gqf_2", p1 = firstSeed)
+                                patchMatchSlot("tm_gqf_4", p2 = secondSeed)
+                            }
+                            "D" -> {
+                                patchMatchSlot("tm_gqf_4", p1 = firstSeed)
+                                patchMatchSlot("tm_gqf_2", p2 = secondSeed)
+                            }
+                        }
+                    } else {
+                        when (finishedGroupLetter) {
+                            "A" -> {
+                                patchMatchSlot("tm_gsf_1", p1 = firstSeed)
+                                patchMatchSlot("tm_gsf_2", p2 = secondSeed)
+                            }
+                            "B" -> {
+                                patchMatchSlot("tm_gsf_2", p1 = firstSeed)
+                                patchMatchSlot("tm_gsf_1", p2 = secondSeed)
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Advance knockout bracket winners
+                when (matchId) {
+                    "tm_gqf_1" -> patchMatchSlot("tm_gsf_1", p1 = winner.id)
+                    "tm_gqf_2" -> patchMatchSlot("tm_gsf_1", p2 = winner.id)
+                    "tm_gqf_3" -> patchMatchSlot("tm_gsf_2", p1 = winner.id)
+                    "tm_gqf_4" -> patchMatchSlot("tm_gsf_2", p2 = winner.id)
+                    "tm_gsf_1" -> patchMatchSlot("tm_gfinal", p1 = winner.id)
+                    "tm_gsf_2" -> patchMatchSlot("tm_gfinal", p2 = winner.id)
+                }
+            }
+
+            val isFinal = matchId == "tm_gfinal"
+            tournamentDao.upsertConfig(
+                config.copy(
+                    roomiesWins = newRoomiesWins,
+                    calleWins = newCalleWins,
+                    championTeam = if (isFinal) winner.team else config.championTeam,
+                    championPlayerId = if (isFinal) winner.id else config.championPlayerId
+                )
+            )
         } else {
             when (matchId) {
                 "tm_qf_1" -> {

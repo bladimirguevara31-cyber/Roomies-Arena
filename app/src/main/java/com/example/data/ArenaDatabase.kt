@@ -5,6 +5,9 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
 @Database(
     entities = [
         FighterEntity::class,
@@ -13,7 +16,7 @@ import androidx.room.RoomDatabase
         TournamentConfigEntity::class,
         TournamentMatchEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class ArenaDatabase : RoomDatabase() {
@@ -26,6 +29,17 @@ abstract class ArenaDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: ArenaDatabase? = null
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE tournament_config ADD COLUMN tournamentName TEXT NOT NULL DEFAULT 'Copa Roomies Arena'"
+                )
+                db.execSQL(
+                    "ALTER TABLE tournament_config ADD COLUMN targetPlayerCount INTEGER NOT NULL DEFAULT 12"
+                )
+            }
+        }
+
         fun getInstance(context: Context): ArenaDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -33,6 +47,7 @@ abstract class ArenaDatabase : RoomDatabase() {
                     ArenaDatabase::class.java,
                     "roomies_battle_arena.db"
                 )
+                    .addMigrations(MIGRATION_2_3)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

@@ -91,10 +91,10 @@ fun RoomiesLogoBadgeBox(
             Image(
                 painter = painterResource(id = R.drawable.img_roomies_badge),
                 contentDescription = "Logo oficial Roomies",
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(2.dp)
+                    .padding(3.dp)
                     .clip(CutTileShape)
             )
             Row(

@@ -32,6 +32,7 @@ object DomainUtils {
 
     const val FORMAT_KING_OF_COURT = "KING_OF_COURT"
     const val FORMAT_BRACKET_1V1 = "BRACKET_1V1"
+    const val FORMAT_GROUPS_KNOCKOUT = "GROUPS_KO"
 
     const val XP_PER_LEVEL = 100
     const val XP_WIN = 150

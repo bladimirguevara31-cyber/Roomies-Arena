@@ -116,6 +116,8 @@ service cloud.firestore {
 
     function isValidTournamentConfig(data) {
       return isValidString(data.format, 1, 40) &&
+             isOptionalString(data, 'tournamentName', 80) &&
+             (!('targetPlayerCount' in data) || (data.targetPlayerCount is int && data.targetPlayerCount >= 2 && data.targetPlayerCount <= 32)) &&
              isStringList(data.roomiesRosterIds, 16) &&
              isStringList(data.calleRosterIds, 16) &&
              isNonNegInt(data.roomiesWins, 10000) &&
@@ -237,7 +239,8 @@ service cloud.firestore {
                          'roomiesWins', 'calleWins', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'format', 'roomiesRosterIds', 'calleRosterIds',
+                         'format', 'tournamentName', 'targetPlayerCount',
+                         'roomiesRosterIds', 'calleRosterIds',
                          'roomiesWins', 'calleWins', 'championTeam', 'championPlayerId',
                          'createdAt', 'updatedAt'
                        ]) &&
@@ -247,7 +250,8 @@ service cloud.firestore {
                        isValidTournamentConfig(incoming()) &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'format', 'roomiesRosterIds', 'calleRosterIds',
+                         'format', 'tournamentName', 'targetPlayerCount',
+                         'roomiesRosterIds', 'calleRosterIds',
                          'roomiesWins', 'calleWins', 'championTeam', 'championPlayerId', 'updatedAt'
                        ]);
       allow delete: if isOwner(userId) && isValidId(configId);

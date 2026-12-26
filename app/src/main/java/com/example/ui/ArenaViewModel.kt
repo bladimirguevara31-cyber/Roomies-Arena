@@ -581,6 +581,38 @@ class ArenaViewModel(
         _scannerState.update { it.copy(lastRegisteredFighter = null) }
     }
 
+    fun deleteFighter(fighterId: String) {
+        if (!requireOperator()) return
+        val target = fighters.value.find { it.id == fighterId } ?: return
+        viewModelScope.launch {
+            val remaining = fighters.value.filterNot { it.id == fighterId }
+            val result = repository.deleteFighter(fighterId)
+            if (_pokedexFighterId.value == fighterId) {
+                _pokedexFighterId.value = null
+            }
+            val currentBattle = _battleState.value
+            if (currentBattle.player1Id == fighterId || currentBattle.player2Id == fighterId) {
+                val fallbackP1 = remaining.firstOrNull()?.id ?: ""
+                val fallbackP2 = remaining.getOrNull(1)?.id ?: fallbackP1
+                val newP1 = if (currentBattle.player1Id == fighterId) fallbackP1 else currentBattle.player1Id
+                val newP2 = if (currentBattle.player2Id == fighterId) fallbackP2 else currentBattle.player2Id
+                _battleState.update {
+                    it.copy(
+                        player1Id = newP1,
+                        player2Id = newP2,
+                        activeTournamentMatchId = null,
+                        koOutcome = null
+                    )
+                }
+            }
+            result.onSuccess {
+                _snackbarMessages.tryEmit("Jugador ${target.name} eliminado correctamente.")
+            }.onFailure { err ->
+                _snackbarMessages.tryEmit("Eliminado local (${target.name}). Aviso nube: ${err.message}")
+            }
+        }
+    }
+
     // --- GYM MANAGEMENT ---
     fun selectGym(gymId: String) {
         _battleState.update { it.copy(selectedGymId = gymId) }
@@ -1299,7 +1331,9 @@ class ArenaViewModel(
     fun setupTournament(
         format: String,
         roomiesRosterIds: List<String>,
-        calleRosterIds: List<String>
+        calleRosterIds: List<String>,
+        tournamentName: String? = null,
+        targetPlayerCount: Int? = null
     ) {
         if (!requireOperator()) return
         if (roomiesRosterIds.isEmpty() || calleRosterIds.isEmpty()) {
@@ -1307,10 +1341,59 @@ class ArenaViewModel(
             return
         }
         viewModelScope.launch {
-            repository.saveTournamentSetup(format, roomiesRosterIds, calleRosterIds)
-            _snackbarMessages.tryEmit(
-                "Torneo 4v4 configurado (${if (format == DomainUtils.FORMAT_KING_OF_COURT) "Rey de Cancha" else "Llaves 1vs1"})."
+            repository.saveTournamentSetup(
+                format = format,
+                roomiesRosterIds = roomiesRosterIds,
+                calleRosterIds = calleRosterIds,
+                tournamentName = tournamentName,
+                targetPlayerCount = targetPlayerCount
             )
+            val displayName = tournamentName?.trim()?.takeIf { it.isNotEmpty() }
+                ?: tournamentConfig.value?.tournamentName?.takeIf { it.isNotBlank() }
+                ?: "Torneo 4v4"
+            _snackbarMessages.tryEmit(
+                "$displayName configurado (${if (format == DomainUtils.FORMAT_KING_OF_COURT) "Rey de Cancha" else "Llaves 1vs1"})."
+            )
+        }
+    }
+
+    fun setupGroupTournament(
+        groups: Map<String, List<String>>,
+        tournamentName: String? = null,
+        targetPlayerCount: Int? = null
+    ) {
+        if (!requireOperator()) return
+        val nonEmpty = groups.filterValues { it.isNotEmpty() }
+        val allIds = nonEmpty.values.flatten().distinct()
+        if (allIds.size < 4) {
+            _snackbarMessages.tryEmit("Necesitas al menos 4 jugadores para el torneo por grupos.")
+            return
+        }
+        if (nonEmpty.values.any { it.distinct().size < 2 }) {
+            _snackbarMessages.tryEmit("Cada grupo debe tener al menos 2 jugadores.")
+            return
+        }
+        viewModelScope.launch {
+            repository.saveGroupTournamentSetup(
+                groups = nonEmpty,
+                tournamentName = tournamentName,
+                targetPlayerCount = targetPlayerCount
+            )
+            val groupCount = nonEmpty.size
+            val displayName = tournamentName?.trim()?.takeIf { it.isNotEmpty() } ?: "Torneo por grupos"
+            _snackbarMessages.tryEmit(
+                "$displayName creado: ${allIds.size} jugadores en $groupCount grupos. ¡Clasifican los 2 mejores!"
+            )
+        }
+    }
+
+    fun updateTournamentDetails(tournamentName: String, targetPlayerCount: Int) {
+        if (!requireOperator()) return
+        val cleanName = tournamentName.trim().ifEmpty { "Copa Roomies Arena" }
+        val cleanCount = targetPlayerCount.coerceIn(2, 32)
+        viewModelScope.launch {
+            repository.updateTournamentDetails(cleanName, cleanCount)
+            _snackbarMessages.tryEmit("Detalles actualizados: $cleanName ($cleanCount jugadores).")
         }
     }
 

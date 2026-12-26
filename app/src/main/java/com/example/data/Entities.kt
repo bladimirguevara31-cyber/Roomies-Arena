@@ -128,6 +128,8 @@ data class BattleRecordEntity(
 data class TournamentConfigEntity(
     @PrimaryKey val id: Int = 1,
     val format: String = DomainUtils.FORMAT_KING_OF_COURT,
+    val tournamentName: String = "Copa Roomies Arena",
+    val targetPlayerCount: Int = 12,
     val roomiesRosterIds: String = "",
     val calleRosterIds: String = "",
     val roomiesWins: Int = 0,

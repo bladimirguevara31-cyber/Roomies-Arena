@@ -278,6 +278,8 @@ data class FirestoreBattle(
 data class FirestoreTournamentConfig(
     @DocumentId val id: String = "",
     val format: String = DomainUtils.FORMAT_KING_OF_COURT,
+    val tournamentName: String = "Copa Roomies Arena",
+    val targetPlayerCount: Long = 12L,
     val roomiesRosterIds: List<String> = emptyList(),
     val calleRosterIds: List<String> = emptyList(),
     val roomiesWins: Long = 0L,
@@ -290,6 +292,8 @@ data class FirestoreTournamentConfig(
     fun toEntity(): TournamentConfigEntity = TournamentConfigEntity(
         id = 1,
         format = format,
+        tournamentName = tournamentName.ifBlank { "Copa Roomies Arena" },
+        targetPlayerCount = targetPlayerCount.toInt().coerceIn(2, 32),
         roomiesRosterIds = roomiesRosterIds.joinToString(","),
         calleRosterIds = calleRosterIds.joinToString(","),
         roomiesWins = roomiesWins.toInt(),
@@ -302,6 +306,8 @@ data class FirestoreTournamentConfig(
         fun fromEntityToCreateMap(entity: TournamentConfigEntity): Map<String, Any> {
             val raw = mutableMapOf<String, Any?>(
                 "format" to entity.format.take(40).ifEmpty { DomainUtils.FORMAT_KING_OF_COURT },
+                "tournamentName" to entity.tournamentName.trim().take(80).ifEmpty { "Copa Roomies Arena" },
+                "targetPlayerCount" to entity.targetPlayerCount.coerceIn(2, 32).toLong(),
                 "roomiesRosterIds" to DomainUtils.parseIdList(entity.roomiesRosterIds).take(16),
                 "calleRosterIds" to DomainUtils.parseIdList(entity.calleRosterIds).take(16),
                 "roomiesWins" to entity.roomiesWins.coerceAtLeast(0).toLong(),
@@ -318,6 +324,8 @@ data class FirestoreTournamentConfig(
         fun fromEntityToUpdateMap(entity: TournamentConfigEntity): Map<String, Any> {
             val raw = mutableMapOf<String, Any?>(
                 "format" to entity.format.take(40).ifEmpty { DomainUtils.FORMAT_KING_OF_COURT },
+                "tournamentName" to entity.tournamentName.trim().take(80).ifEmpty { "Copa Roomies Arena" },
+                "targetPlayerCount" to entity.targetPlayerCount.coerceIn(2, 32).toLong(),
                 "roomiesRosterIds" to DomainUtils.parseIdList(entity.roomiesRosterIds).take(16),
                 "calleRosterIds" to DomainUtils.parseIdList(entity.calleRosterIds).take(16),
                 "roomiesWins" to entity.roomiesWins.coerceAtLeast(0).toLong(),

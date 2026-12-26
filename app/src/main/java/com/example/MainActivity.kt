@@ -259,7 +259,7 @@ fun RoomiesArenaApp(
             ),
             NavDestination(
                 tab = ArenaTab.TOURNAMENT,
-                label = "4 vs 4",
+                label = "Torneo",
                 selectedIcon = Icons.Filled.EmojiEvents,
                 unselectedIcon = Icons.Outlined.EmojiEvents,
                 testTag = "nav_tournament"
@@ -469,6 +469,8 @@ fun RoomiesArenaApp(
                                 config = tournamentConfig,
                                 matches = tournamentMatches,
                                 onSetupTournament = viewModel::setupTournament,
+                                onSetupGroupTournament = viewModel::setupGroupTournament,
+                                onUpdateTournamentDetails = viewModel::updateTournamentDetails,
                                 onSendMatchToArena = viewModel::sendTournamentMatchToArena
                             )
                         }
@@ -480,7 +482,8 @@ fun RoomiesArenaApp(
                                 selectedSubTab = rankingSubTab,
                                 onSelectSubTab = viewModel::selectRankingSubTab,
                                 selectedPokedexFighterId = pokedexFighterId,
-                                onSelectFighterForPokedex = viewModel::openPokedex
+                                onSelectFighterForPokedex = viewModel::openPokedex,
+                                onDeleteFighter = viewModel::deleteFighter
                             )
                         }
                     }

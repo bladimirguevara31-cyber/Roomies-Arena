@@ -107,6 +107,8 @@ object BackupManager {
             payload.tournamentConfig?.let { cfg ->
                 root.put("tournamentConfig", JSONObject().apply {
                     put("format", cfg.format)
+                    put("tournamentName", cfg.tournamentName)
+                    put("targetPlayerCount", cfg.targetPlayerCount)
                     put("roomiesRosterIds", cfg.roomiesRosterIds)
                     put("calleRosterIds", cfg.calleRosterIds)
                     put("roomiesWins", cfg.roomiesWins)
@@ -236,6 +238,8 @@ object BackupManager {
                 TournamentConfigEntity(
                     id = 1,
                     format = it.optString("format", DomainUtils.FORMAT_KING_OF_COURT),
+                    tournamentName = it.optString("tournamentName", "Copa Roomies Arena"),
+                    targetPlayerCount = it.optInt("targetPlayerCount", 12).coerceIn(2, 32),
                     roomiesRosterIds = it.optString("roomiesRosterIds", ""),
                     calleRosterIds = it.optString("calleRosterIds", ""),
                     roomiesWins = it.optInt("roomiesWins", 0),
